@@ -1,3 +1,7 @@
+import {
+  OPENAI_MODEL_CONFIG,
+  requestStructuredResponse,
+} from "@/lib/openai-client";
 import type {
   CompetitorRecord,
   CompetitorSuggestion,
@@ -31,25 +35,6 @@ const COMPETITOR_SUGGESTION_SCHEMA = {
   required: ["suggestions"],
   additionalProperties: false,
 } as const;
-
-type ResponsesApiOutput = {
-  output_text?: string;
-  output?: Array<{
-    content?: Array<
-      | {
-          type?: string;
-          text?: string;
-        }
-      | {
-          type?: string;
-          value?: string;
-        }
-    >;
-  }>;
-  error?: {
-    message?: string;
-  };
-};
 
 function buildSystemPrompt() {
   return [
@@ -85,30 +70,6 @@ function buildUserPrompt(project: ProjectRecord, competitors: CompetitorRecord[]
     `Existing competitors to avoid: ${existingCompetitors}`,
     "Return competitors in the required schema only.",
   ].join("\n");
-}
-
-function extractOutputText(payload: ResponsesApiOutput) {
-  if (typeof payload.output_text === "string" && payload.output_text.trim()) {
-    return payload.output_text;
-  }
-
-  const text = (payload.output ?? [])
-    .flatMap((item) => item.content ?? [])
-    .map((content) => {
-      if ("text" in content && typeof content.text === "string") {
-        return content.text;
-      }
-
-      if ("value" in content && typeof content.value === "string") {
-        return content.value;
-      }
-
-      return "";
-    })
-    .join("")
-    .trim();
-
-  return text;
 }
 
 function validateSuggestion(
@@ -172,64 +133,19 @@ export async function suggestCompetitorsForProject(
   project: ProjectRecord,
   competitors: CompetitorRecord[],
 ) {
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not configured on the server.");
-  }
-
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: process.env.OPENAI_COMPETITOR_MODEL ?? "gpt-5.4-mini",
-      input: [
-        { role: "system", content: buildSystemPrompt() },
-        { role: "user", content: buildUserPrompt(project, competitors) },
-      ],
-      tools: [
-        {
-          type: "web_search",
-          search_context_size: "high",
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "competitor_suggestions",
-          schema: COMPETITOR_SUGGESTION_SCHEMA,
-          strict: true,
-        },
+  const { parsedOutput } = await requestStructuredResponse<unknown>({
+    model: OPENAI_MODEL_CONFIG.taskModels.competitorSuggestions,
+    systemPrompt: buildSystemPrompt(),
+    userPrompt: buildUserPrompt(project, competitors),
+    schemaName: "competitor_suggestions",
+    schema: COMPETITOR_SUGGESTION_SCHEMA,
+    tools: [
+      {
+        type: "web_search",
+        search_context_size: "high",
       },
-    }),
-    cache: "no-store",
+    ],
   });
 
-  const payload = (await response.json()) as ResponsesApiOutput;
-
-  if (!response.ok) {
-    throw new Error(
-      payload.error?.message ??
-        "OpenAI competitor suggestions failed. Please try again.",
-    );
-  }
-
-  const outputText = extractOutputText(payload);
-
-  if (!outputText) {
-    throw new Error("OpenAI returned an empty competitor suggestion response.");
-  }
-
-  let parsed: unknown;
-
-  try {
-    parsed = JSON.parse(outputText);
-  } catch {
-    throw new Error("OpenAI returned malformed JSON for competitor suggestions.");
-  }
-
-  return normalizeSuggestionResponse(parsed, project, competitors);
+  return normalizeSuggestionResponse(parsedOutput, project, competitors);
 }

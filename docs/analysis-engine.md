@@ -1,0 +1,129 @@
+# Analysis Engine
+
+This app now has a server-side analysis engine in `lib/analysis-engine.ts`.
+It is designed to analyze generated prompts without exposing those prompts in
+the normal UI.
+
+## Where model and mode config lives
+
+OpenAI model selection is centralized in `lib/openai-client.ts`.
+
+- the shared MVP default model is `gpt-5.4-mini`
+- competitor suggestions read their model from the same file
+- analysis mode config also lives there, with one MVP mode: `web_assisted`
+
+Optional server-side overrides:
+
+- `OPENAI_DEFAULT_MODEL`
+- `OPENAI_COMPETITOR_MODEL`
+- `OPENAI_ANALYSIS_MODEL`
+
+These values are never read from client-side code.
+
+## Analysis flow
+
+1. Server code loads the signed-in project and its saved competitors from
+   Supabase.
+2. The caller either passes generated prompts in or lets the engine call
+   `generatePromptsForProject(project)` internally.
+3. The engine creates one `analysis_runs` row with:
+   - `user_id`
+   - `project_id`
+   - `mode`
+   - `rule_version`
+   - the exact `project_snapshot`
+4. The engine inserts one `analysis_items` row per generated prompt with:
+   - `prompt_key`
+   - `prompt_bucket`
+   - `prompt_text`
+   - initial `pending` status
+5. Each item is processed server-side, one prompt at a time:
+   - status becomes `running`
+   - the OpenAI Responses API is called
+   - web search is enabled
+   - Structured Outputs enforce the analysis schema
+6. On success, the engine stores:
+   - `raw_output` as the raw JSON text returned by the model
+   - `parsed_output` as normalized JSON
+   - `target_mentioned`
+   - `target_rank_position`
+   - `source_urls`
+   - final item status `completed`
+7. On item failure, the engine does not stop the whole run immediately:
+   - that `analysis_items` row is marked `failed`
+   - `raw_output` stores the error text or raw invalid output
+   - `parsed_output` stores an error object for debugging
+   - the engine continues with the remaining prompts
+8. After all prompts finish, the engine updates `analysis_runs` with:
+   - final status
+   - `summary_json`
+   - `completed_at`
+   - a run-level error message when some or all items failed
+
+## Supported mode
+
+The MVP supports one analysis mode:
+
+- `web_assisted`
+
+That mode uses the OpenAI Responses API with web search and the centralized
+default model config.
+
+## Output schema
+
+Successful analysis items normalize to this shape:
+
+```json
+{
+  "answer_text": "string",
+  "target_mentioned": true,
+  "target_rank_position": 1,
+  "mentioned_entities": [
+    {
+      "name": "string",
+      "entity_type": "target | competitor | other",
+      "matched": true,
+      "rank_position": 1,
+      "snippet": "string or null"
+    }
+  ],
+  "competitor_mentions": [
+    {
+      "name": "string",
+      "mentioned": true,
+      "rank_position": 2
+    }
+  ],
+  "source_urls": ["string"],
+  "confidence_notes": "string"
+}
+```
+
+Implementation note:
+
+- `target_rank_position` is normalized to `0` inside `parsed_output` when the
+  target is not mentioned or no clear rank is available
+- the dedicated `analysis_items.target_rank_position` column is stored as
+  `null` unless the target was actually ranked
+- `competitor_mentions` contains only saved competitors that were actually
+  mentioned, which keeps `competitor_share` aligned with the SQL metrics view
+
+## Single-prompt MVP path
+
+The engine already supports analyzing one generated prompt for one project by
+passing a prompt subset:
+
+```ts
+const prompts = generatePromptsForProject(project).slice(0, 1);
+
+await runAnalysisForProject({
+  supabase,
+  userId: user.id,
+  project,
+  competitors,
+  prompts,
+});
+```
+
+This creates one run row, one analysis item row, calls OpenAI server-side, and
+stores both the raw output and parsed output in `analysis_items`.
