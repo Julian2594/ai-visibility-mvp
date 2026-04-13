@@ -1,3 +1,4 @@
+import { ProjectCreateCard } from "@/components/projects/project-create-card";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -8,6 +9,7 @@ import {
 } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
 
 type ProjectRow = {
   id: string;
@@ -17,6 +19,8 @@ type ProjectRow = {
   category: string | null;
   market: string | null;
   country: string | null;
+  description: string | null;
+  aliases: string[] | null;
   updated_at: string;
 };
 
@@ -24,7 +28,9 @@ export default async function ProjectsPage() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("projects")
-    .select("id, name, target_type, website_url, category, market, country, updated_at")
+    .select(
+      "id, name, target_type, website_url, category, market, country, description, aliases, updated_at",
+    )
     .order("updated_at", { ascending: false });
 
   const projects = (data ?? []) as ProjectRow[];
@@ -39,13 +45,15 @@ export default async function ProjectsPage() {
           Projects
         </Badge>
         <h1 className="text-3xl font-semibold tracking-tight text-slate-950">
-          Track every target in one place
+          Create and manage tracked targets
         </h1>
         <p className="max-w-3xl text-base leading-7 text-slate-600">
-          Projects capture the website, service, product, or brand the user
-          wants to measure before competitor review and analysis.
+          Each project stores the target context that competitor suggestions and
+          later analysis runs depend on.
         </p>
       </div>
+
+      <ProjectCreateCard />
 
       {error ? (
         <Card className="border-red-200 bg-red-50/90">
@@ -81,30 +89,63 @@ export default async function ProjectsPage() {
                   </span>
                 </div>
               </CardHeader>
-              <CardContent className="grid gap-4 text-sm leading-6 text-slate-600 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Website
-                  </p>
-                  <p className="mt-1">{project.website_url ?? "Not added"}</p>
+              <CardContent className="space-y-5 text-sm leading-6 text-slate-600">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      Website
+                    </p>
+                    <p className="mt-1 break-all">
+                      {project.website_url ?? "Not added"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      Category
+                    </p>
+                    <p className="mt-1">{project.category ?? "Not set"}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      Market
+                    </p>
+                    <p className="mt-1">{project.market ?? "Not set"}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                      Country
+                    </p>
+                    <p className="mt-1">{project.country ?? "Not set"}</p>
+                  </div>
                 </div>
+
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Category
+                    Description
                   </p>
-                  <p className="mt-1">{project.category ?? "Not set"}</p>
+                  <p className="mt-1">
+                    {project.description ?? "No description added yet."}
+                  </p>
                 </div>
+
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Market
+                    Aliases
                   </p>
-                  <p className="mt-1">{project.market ?? "Not set"}</p>
+                  <p className="mt-1">
+                    {project.aliases?.length
+                      ? project.aliases.join(", ")
+                      : "No aliases saved"}
+                  </p>
                 </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Country
-                  </p>
-                  <p className="mt-1">{project.country ?? "Not set"}</p>
+
+                <div className="flex justify-end">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="inline-flex items-center justify-center rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                  >
+                    Open project
+                  </Link>
                 </div>
               </CardContent>
             </Card>
@@ -115,8 +156,8 @@ export default async function ProjectsPage() {
           <CardHeader>
             <CardTitle>No projects yet</CardTitle>
             <CardDescription>
-              Projects will appear here once a signed-in user creates their
-              first target.
+              Create your first project above to unlock competitor suggestions
+              and project-level analysis.
             </CardDescription>
           </CardHeader>
         </Card>
