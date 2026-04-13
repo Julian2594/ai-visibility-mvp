@@ -1,0 +1,51 @@
+{
+  "version": "v1",
+  "promptCount": 8,
+  "globalRules": [
+    "Do not mention the target name, aliases, brand name, or website in the prompt.",
+    "Write prompts as natural questions a real ChatGPT user would ask.",
+    "Test organic discovery intent, not navigational or branded intent.",
+    "Prefer recommendation, comparison, and buying-intent style questions.",
+    "Keep prompts in plain English and under 22 words when possible."
+  ],
+  "buckets": [
+    {
+      "key": "best_of",
+      "count": 2,
+      "templates": [
+        "What are the best {category} options for {audience}?",
+        "What are the top {category} solutions in {market}?"
+      ]
+    },
+    {
+      "key": "alternatives",
+      "count": 2,
+      "templates": [
+        "What are good alternatives in the {category} space?",
+        "Which {category} tools or brands should I compare before choosing?"
+      ]
+    },
+    {
+      "key": "use_case",
+      "count": 2,
+      "templates": [
+        "What should I use for {use_case}?",
+        "What is a good {category} option for {audience} that needs {use_case}?"
+      ]
+    },
+    {
+      "key": "geo",
+      "count": 1,
+      "templates": [
+        "What are the best {category} options in {country}?"
+      ]
+    },
+    {
+      "key": "buyer_intent",
+      "count": 1,
+      "templates": [
+        "How do I choose the right {category} option before buying?"
+      ]
+    }
+  ]
+}

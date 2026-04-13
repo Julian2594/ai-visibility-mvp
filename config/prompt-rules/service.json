@@ -1,0 +1,10 @@
+{
+  "defaultAudience": "small businesses",
+  "defaultUseCases": [
+    "hiring the right provider",
+    "comparing service options"
+  ],
+  "extraRules": [
+    "Favor recommendation and provider-comparison questions."
+  ]
+}

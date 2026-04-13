@@ -1,0 +1,10 @@
+{
+  "defaultAudience": "buyers",
+  "defaultUseCases": [
+    "choosing the right product",
+    "comparing quality, price, and features"
+  ],
+  "extraRules": [
+    "Favor shopping, comparison, and recommendation questions."
+  ]
+}

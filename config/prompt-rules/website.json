@@ -1,0 +1,10 @@
+{
+  "defaultAudience": "buyers",
+  "defaultUseCases": [
+    "finding the best provider online",
+    "comparing features and pricing"
+  ],
+  "extraRules": [
+    "Lean toward commercial-intent and discovery-intent questions."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "defaultAudience": "customers",
+  "defaultUseCases": [
+    "finding trusted brands",
+    "comparing brand reputation and value"
+  ],
+  "extraRules": [
+    "Favor recommendation, trust, and comparison questions."
+  ]
+}
