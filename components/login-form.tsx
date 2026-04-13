@@ -12,34 +12,55 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MailCheck } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+type LoginFormProps = React.ComponentPropsWithoutRef<"div"> & {
+  title?: string;
+  description?: string;
+  submitLabel?: string;
+  pendingLabel?: string;
+  successTitle?: string;
+  successDescription?: string;
+  footer?: React.ReactNode;
+};
+
 export function LoginForm({
+  title = "Sign in",
+  description = "Enter your work email and we will send a magic link.",
+  submitLabel = "Email me a magic link",
+  pendingLabel = "Sending magic link...",
+  successTitle = "Check your inbox",
+  successDescription = "Your sign-in link will open AI Visibility and take you to the dashboard.",
+  footer,
   className,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: LoginFormProps) {
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
+  const [isSent, setIsSent] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const supabase = createClient();
     setIsLoading(true);
     setError(null);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const supabase = createClient();
+      const siteUrl =
+        process.env.NEXT_PUBLIC_SITE_URL?.trim() || window.location.origin;
+      const redirectTo = new URL("/auth/confirm", siteUrl).toString();
+      const { error } = await supabase.auth.signInWithOtp({
         email,
-        password,
+        options: {
+          emailRedirectTo: redirectTo,
+          shouldCreateUser: true,
+        },
       });
       if (error) throw error;
-      // Update this route to redirect to an authenticated route. The user already has an active session.
-      router.push("/protected");
+      setIsSent(true);
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {
@@ -47,14 +68,53 @@ export function LoginForm({
     }
   };
 
+  if (isSent) {
+    return (
+      <div className={cn("flex flex-col gap-6", className)} {...props}>
+        <Card className="border-slate-200/80 bg-white/95 shadow-lg shadow-slate-200/50">
+          <CardHeader className="space-y-4">
+            <div className="flex size-11 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <MailCheck className="size-5" />
+            </div>
+            <div className="space-y-2">
+              <CardTitle className="text-2xl">{successTitle}</CardTitle>
+              <CardDescription className="leading-6">
+                {successDescription}
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <p>
+              We sent the link to{" "}
+              <span className="font-medium text-foreground">{email}</span>.
+            </p>
+            <p>
+              If you do not see it in a minute, check your spam folder and try
+              again.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setIsSent(false);
+                setError(null);
+              }}
+            >
+              Use a different email
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <Card>
+      <Card className="border-slate-200/80 bg-white/95 shadow-lg shadow-slate-200/50">
         <CardHeader>
-          <CardTitle className="text-2xl">Login</CardTitle>
-          <CardDescription>
-            Enter your email below to login to your account
-          </CardDescription>
+          <CardTitle className="text-2xl">{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin}>
@@ -64,43 +124,33 @@ export function LoginForm({
                 <Input
                   id="email"
                   type="email"
-                  placeholder="m@example.com"
+                  placeholder="team@example.com"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
-              <div className="grid gap-2">
-                <div className="flex items-center">
-                  <Label htmlFor="password">Password</Label>
-                  <Link
-                    href="/auth/forgot-password"
-                    className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
-                  >
-                    Forgot your password?
-                  </Link>
-                </div>
-                <Input
-                  id="password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
-              {error && <p className="text-sm text-red-500">{error}</p>}
+              {error ? (
+                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </p>
+              ) : null}
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Logging in..." : "Login"}
+                {isLoading ? pendingLabel : submitLabel}
               </Button>
             </div>
-            <div className="mt-4 text-center text-sm">
-              Don&apos;t have an account?{" "}
-              <Link
-                href="/auth/sign-up"
-                className="underline underline-offset-4"
-              >
-                Sign up
-              </Link>
+            <div className="mt-4 text-center text-sm text-muted-foreground">
+              {footer ?? (
+                <>
+                  Need a workspace?{" "}
+                  <Link
+                    href="/auth/sign-up"
+                    className="font-medium text-foreground underline underline-offset-4"
+                  >
+                    Request access
+                  </Link>
+                </>
+              )}
             </div>
           </form>
         </CardContent>

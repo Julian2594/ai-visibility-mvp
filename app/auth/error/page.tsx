@@ -1,51 +1,43 @@
+import { AuthShell } from "@/components/auth-shell";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Suspense } from "react";
+import Link from "next/link";
 
-async function ErrorContent({
+export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ error: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   const params = await searchParams;
 
   return (
-    <>
-      {params?.error ? (
-        <p className="text-sm text-muted-foreground">
-          Code error: {params.error}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          An unspecified error occurred.
-        </p>
-      )}
-    </>
-  );
-}
-
-export default function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ error: string }>;
-}) {
-  return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
+    <AuthShell>
+      <div className="w-full max-w-md">
         <div className="flex flex-col gap-6">
-          <Card>
+          <Card className="border-slate-200/80 bg-white/95 shadow-lg shadow-slate-200/50">
             <CardHeader>
               <CardTitle className="text-2xl">
-                Sorry, something went wrong.
+                We could not finish signing you in.
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <Suspense>
-                <ErrorContent searchParams={searchParams} />
-              </Suspense>
+            <CardContent className="space-y-4">
+              <p className="text-sm leading-6 text-muted-foreground">
+                {params?.error
+                  ? `Supabase returned: ${params.error}`
+                  : "An unspecified authentication error occurred."}
+              </p>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Button asChild className="flex-1">
+                  <Link href="/auth/login">Try again</Link>
+                </Button>
+                <Button asChild variant="outline" className="flex-1">
+                  <Link href="/">Back to home</Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }
