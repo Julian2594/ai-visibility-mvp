@@ -1,6 +1,11 @@
 import "server-only";
 
 import {
+  buildProjectSnapshot,
+  buildTopCitedSources,
+  type AnalysisRunSummary,
+} from "@/lib/analysis-results";
+import {
   DEFAULT_ANALYSIS_MODE,
   OPENAI_MODEL_CONFIG,
   type AnalysisMode,
@@ -82,19 +87,6 @@ export type AnalysisItemResult =
       source_urls: [];
       error_message: string;
     };
-
-export type AnalysisRunSummary = {
-  mode: AnalysisMode;
-  rule_version: string;
-  prompt_count: number;
-  completed_count: number;
-  failed_count: number;
-  mention_rate: number;
-  average_rank: number | null;
-  citation_rate: number;
-  competitor_share: number;
-  visibility_score: number;
-};
 
 export type AnalysisRunResult = {
   runId: string;
@@ -479,11 +471,17 @@ function normalizeAnalysisOutput(
   const targetMentioned =
     ensureBoolean(value.target_mentioned, "target_mentioned") ||
     Boolean(targetEntity);
+  const normalizedTargetRankPosition = normalizeRankPosition(
+    value.target_rank_position,
+  );
+  const candidateTargetRanks = [
+    normalizedTargetRankPosition,
+    targetEntity?.rank_position ?? 0,
+  ].filter((rankPosition) => rankPosition > 0);
   const targetRankPosition = targetMentioned
-    ? Math.max(
-        normalizeRankPosition(value.target_rank_position),
-        targetEntity?.rank_position ?? 0,
-      )
+    ? candidateTargetRanks.length
+      ? Math.min(...candidateTargetRanks)
+      : 0
     : 0;
 
   return {
@@ -598,22 +596,6 @@ async function analyzePrompt(
       },
     );
   }
-}
-
-function buildProjectSnapshot(project: ProjectRecord) {
-  return {
-    id: project.id,
-    target_type: project.target_type,
-    name: project.name,
-    website_url: project.website_url,
-    category: project.category,
-    market: project.market,
-    country: project.country,
-    description: project.description,
-    aliases: [...project.aliases],
-    created_at: project.created_at ?? null,
-    updated_at: project.updated_at ?? null,
-  };
 }
 
 function resolvePrompts(project: ProjectRecord, prompts?: GeneratedPrompt[]) {
@@ -748,6 +730,9 @@ function buildRunSummary(
     citation_rate: citationRate,
     competitor_share: competitorShare,
     visibility_score: visibilityScore,
+    top_cited_sources: buildTopCitedSources(
+      items.map((item) => item.source_urls),
+    ),
   };
 }
 
@@ -788,7 +773,7 @@ export async function runAnalysisForProject({
   mode = DEFAULT_ANALYSIS_MODE,
 }: RunAnalysisForProjectOptions): Promise<AnalysisRunResult> {
   const { prompts: promptsToAnalyze, ruleVersion } = resolvePrompts(project, prompts);
-  const projectSnapshot = buildProjectSnapshot(project);
+  const projectSnapshot = buildProjectSnapshot(project, competitors);
   let runId: string | null = null;
 
   try {

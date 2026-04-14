@@ -75,6 +75,9 @@ export function ProjectDetailClient({
   );
   const [isSavingProject, setIsSavingProject] = useState(false);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [isRunningAnalysis, setIsRunningAnalysis] = useState(false);
+  const [runMessage, setRunMessage] = useState<string | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
 
   const [manualCompetitor, setManualCompetitor] = useState(emptyCompetitorForm);
   const [manualErrors, setManualErrors] = useState<CompetitorErrors | null>(null);
@@ -162,6 +165,49 @@ export function ProjectDetailClient({
       setProjectMessage("We could not delete the project. Please try again.");
     } finally {
       setIsDeletingProject(false);
+    }
+  }
+
+  async function handleRunAnalysis() {
+    if (!competitors.length) {
+      setRunError(
+        "Add at least one saved competitor before running analysis.",
+      );
+      setRunMessage(null);
+      return;
+    }
+
+    setIsRunningAnalysis(true);
+    setRunError(null);
+    setRunMessage(
+      "Starting analysis with the saved project and competitor snapshot.",
+    );
+
+    try {
+      const response = await fetch(`/api/projects/${project.id}/runs`, {
+        method: "POST",
+      });
+
+      const payload = (await response.json()) as {
+        error?: string;
+        run?: {
+          id?: string;
+        };
+      };
+
+      if (!response.ok || !payload.run?.id) {
+        setRunMessage(null);
+        setRunError(payload.error ?? "We could not run analysis.");
+        return;
+      }
+
+      setRunMessage("Analysis finished. Opening the stored run now.");
+      router.push(`/runs/${payload.run.id}`);
+    } catch {
+      setRunMessage(null);
+      setRunError("We could not run analysis. Please try again.");
+    } finally {
+      setIsRunningAnalysis(false);
     }
   }
 
@@ -398,6 +444,68 @@ export function ProjectDetailClient({
         </Card>
 
         <div className="space-y-6">
+          <Card className="border-slate-200/80 bg-white/90 shadow-sm shadow-slate-200/50">
+            <CardHeader>
+              <CardTitle>Run analysis</CardTitle>
+              <CardDescription>
+                Generate eight hidden prompts from the saved project snapshot,
+                analyze them server-side, and store the results without
+                exposing prompt text in the normal UI.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm text-slate-600">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                    Saved competitors
+                  </p>
+                  <p className="mt-1 text-base font-medium text-slate-950">
+                    {competitors.length}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                    Prompt visibility
+                  </p>
+                  <p className="mt-1 text-base font-medium text-slate-950">
+                    Hidden by default
+                  </p>
+                </div>
+              </div>
+
+              <p>
+                Analysis uses the latest saved project details and competitor
+                list. Save any project edits first if you want them included in
+                the run snapshot.
+              </p>
+
+              {runError ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {runError}
+                </p>
+              ) : null}
+
+              {runMessage ? (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                  {runMessage}
+                </p>
+              ) : null}
+
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Button
+                  type="button"
+                  onClick={handleRunAnalysis}
+                  disabled={isRunningAnalysis || competitors.length === 0}
+                >
+                  {isRunningAnalysis ? "Running analysis..." : "Run analysis"}
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/runs">View run history</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card className="border-slate-200/80 bg-white/90 shadow-sm shadow-slate-200/50">
             <CardHeader>
               <CardTitle>Project summary</CardTitle>

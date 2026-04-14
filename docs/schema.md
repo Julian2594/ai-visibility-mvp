@@ -50,8 +50,8 @@ This table stores each analysis job for a project.
 - `status` tracks the run lifecycle, starting at `pending`.
 - `mode` defaults to `web_assisted`.
 - `rule_version` stores the prompt rules version used for this run.
-- `project_snapshot` stores the project data captured at run time.
-- `summary_json` stores aggregate output for the run and defaults to an empty JSON object.
+- `project_snapshot` stores the project data and saved competitor set captured at run time.
+- `summary_json` stores aggregate output for the run, including summary metrics and top cited sources, and defaults to an empty JSON object.
 - `error_message` can store failure details.
 - `started_at`, `completed_at`, `created_at`, and `updated_at` record timing.
 

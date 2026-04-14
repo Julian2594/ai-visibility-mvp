@@ -31,7 +31,8 @@ These values are never read from client-side code.
    - `project_id`
    - `mode`
    - `rule_version`
-   - the exact `project_snapshot`
+   - the exact `project_snapshot`, including both the saved project fields and
+     the saved competitors captured for that run
 4. The engine inserts one `analysis_items` row per generated prompt with:
    - `prompt_key`
    - `prompt_bucket`
@@ -57,6 +58,7 @@ These values are never read from client-side code.
 8. After all prompts finish, the engine updates `analysis_runs` with:
    - final status
    - `summary_json`
+   - top cited source counts inside `summary_json.top_cited_sources`
    - `completed_at`
    - a run-level error message when some or all items failed
 
