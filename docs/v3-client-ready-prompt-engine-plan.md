@@ -209,6 +209,7 @@ Add these fields to existing tables:
   - immutable lineage for promoted prompts
 - `prompt_sets`
   - versioned containers such as `core_v1`, `diagnostic_v1`, `exploratory_v1`
+  - should support multiple explicit versions for the same family key, so `core_v1` and `core_v2` can coexist
 - `prompt_set_items`
   - membership and ordering inside each prompt set
 - `prompt_generation_jobs`
@@ -221,6 +222,7 @@ Add these fields to existing tables:
   - aggregated prompt performance across runs over time
 - `kpi_evaluator_versions`
   - registry of evaluator logic versions and KPI schema compatibility
+  - foundation should seed the legacy evaluator contract as `analysis_normalizer_v1` with `analysis_item_result_v1`
 
 ### Compatibility rule
 
@@ -510,4 +512,3 @@ When the implementation work begins, apply the planned V3 migrations in this ord
 - `database/008_prompt_candidates_and_jobs.sql`
 - `database/009_prompt_run_results_and_rollups.sql`
 - `database/010_project_metrics_v3.sql`
-

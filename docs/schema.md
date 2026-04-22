@@ -1,6 +1,11 @@
 # Database Schema
 
-This document explains the MVP database layer in plain English. The SQL lives in `database/001_init.sql` and is meant to be run manually in Supabase. It is not applied automatically by the app.
+This document explains the database layer in plain English. The SQL lives in the `database/` folder and is meant to be run manually in Supabase. It is not applied automatically by the app.
+
+Current migrations in the repo:
+
+- `database/001_init.sql`
+- `database/007_prompt_library_foundation.sql`
 
 ## Shared behavior
 
@@ -11,6 +16,7 @@ This document explains the MVP database layer in plain English. The SQL lives in
 - `projects` and `analysis_runs` are protected directly by `user_id`.
 - `competitors` are protected through the owning project.
 - `analysis_items` are protected through the owning analysis run.
+- Internal prompt-memory tables are RLS-protected and only granted to `service_role`, so hidden prompts stay server-side.
 
 ## `profiles`
 
@@ -50,12 +56,14 @@ This table stores each analysis job for a project.
 - `status` tracks the run lifecycle, starting at `pending`.
 - `mode` defaults to `web_assisted`.
 - `rule_version` stores the prompt rules version used for this run.
+- `kpi_schema_version` stores the evaluator output schema version used for the run. Existing rows are backfilled to `analysis_item_result_v1`.
 - `project_snapshot` stores the project data and saved competitor set captured at run time.
+- `rule_manifest_json` stores a structured rule manifest for auditability. Existing rows are backfilled with a minimal legacy manifest that marks the run as `core_v1` from the legacy rule-file system.
 - `summary_json` stores aggregate output for the run, including summary metrics and top cited sources, and defaults to an empty JSON object.
 - `error_message` can store failure details.
 - `started_at`, `completed_at`, `created_at`, and `updated_at` record timing.
 
-This table satisfies the MVP requirement to persist the exact project snapshot and prompt rules version used during each analysis run.
+This table satisfies the MVP requirement to persist the exact project snapshot and prompt rules version used during each analysis run, and the V3 foundation adds explicit KPI schema and rule-manifest audit fields.
 
 ## `analysis_items`
 
@@ -63,6 +71,13 @@ This table stores prompt-level results inside a run.
 
 - `run_id` ties each item to one analysis run.
 - `prompt_key`, `prompt_bucket`, and `prompt_text` store the exact generated prompt metadata and text.
+- `evaluator_version` stores the evaluator or normalizer version used for the item. Existing rows are backfilled to `analysis_normalizer_v1`.
+- `prompt_set_key` stores the logical prompt set key. Existing rows are backfilled to `core`.
+- `prompt_set_version` stores the explicit prompt set version. Existing rows are backfilled to `core_v1`.
+- `prompt_origin` stores where the prompt came from. Existing rows are backfilled to `legacy_rule_file`.
+- `counts_toward_visibility_score` makes score isolation explicit. Existing rows are backfilled to `true`, which preserves legacy core-only behavior.
+- `prompt_library_id` can link an executed item back to an approved immutable prompt definition.
+- `prompt_candidate_id` is reserved for future lineage to prompt candidates added in later V3 migrations.
 - `status` starts at `pending` and can be updated as the item is processed.
 - `raw_output` stores the raw model response text.
 - `parsed_output` stores the structured parsed result as JSON.
@@ -71,6 +86,48 @@ This table stores prompt-level results inside a run.
 - `source_urls` stores cited URLs as a JSON array.
 
 Access to analysis items is protected through the owning analysis run, so users can only see items from their own runs.
+
+## `prompt_library`
+
+This internal table stores approved prompt definitions for prompt memory.
+
+- Each row has immutable prompt text and a unique `prompt_hash`.
+- Optional targeting fields such as `sector_key`, `target_type`, `geo_scope`, `geo_name`, `language_code`, `locale`, `persona_key`, `intent_stage`, and `prompt_bucket` support future prompt selection.
+- `source_type` records where the prompt came from, such as legacy rule files, manual imports, or promoted prompt candidates.
+- `lifecycle_status`, `is_core`, and `is_active` separate approval state from whether the prompt is actively selectable.
+- `rule_version` and `core_prompt_set_version` preserve lineage to the rule pack or explicit core set version.
+- `metadata` is a JSON object, `risk_flags` is a JSON array, and `supersedes_prompt_id` supports explicit prompt lineage over time.
+
+## `prompt_sets`
+
+This internal table stores versioned prompt-set containers such as `core_v1`, `diagnostic_v1`, and `exploratory_v1`.
+
+- `set_key` is the stable family key, such as `core`.
+- `set_version` is the explicit immutable version, such as `core_v1`.
+- The foundation migration uses `unique(set_key, set_version)` rather than `unique(set_key)` so future versions like `core_v2` can coexist without rewriting history.
+- `set_type` is constrained to `core`, `diagnostic`, or `exploratory`.
+- `selection_policy` is a JSON object for future rule-driven or optimizer-driven selection settings.
+- The migration seeds one compatibility row for legacy `core_v1`.
+
+## `prompt_set_items`
+
+This internal table stores prompt membership inside a prompt set.
+
+- `prompt_set_id` ties the row to one set container.
+- `prompt_library_id` ties the row to one approved prompt definition.
+- `role`, `prompt_bucket`, `weight`, and `sort_order` control how the set is assembled and ordered.
+- `counts_toward_visibility_score` is stored at membership level so only core-scoring items can contribute to the AI Visibility Score.
+
+## `kpi_evaluator_versions`
+
+This internal table is the registry for evaluator logic and KPI schema compatibility.
+
+- `evaluator_version` is the unique version identifier.
+- `evaluator_name` is the human-readable label for the evaluator implementation.
+- `kpi_schema_version` stores the output schema version the evaluator emits.
+- `output_schema` stores a JSON object describing that schema contract.
+- `status`, `activated_at`, and `deprecated_at` support explicit lifecycle management.
+- The migration seeds `analysis_normalizer_v1` with `analysis_item_result_v1` to match backfilled legacy runs and items.
 
 ## `project_metrics` view
 
