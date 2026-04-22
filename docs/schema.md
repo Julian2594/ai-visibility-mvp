@@ -7,6 +7,7 @@ Current migrations in the repo:
 - `database/001_init.sql`
 - `database/007_prompt_library_foundation.sql`
 - `database/008_prompt_candidates_and_jobs.sql`
+- `database/009_prompt_run_results_and_rollups.sql`
 
 ## Shared behavior
 
@@ -17,7 +18,7 @@ Current migrations in the repo:
 - `projects` and `analysis_runs` are protected directly by `user_id`.
 - `competitors` are protected through the owning project.
 - `analysis_items` are protected through the owning analysis run.
-- Internal prompt-memory tables are RLS-protected and only granted to `service_role`, so hidden prompts, prompt candidates, and optimizer job data stay server-side.
+- Internal prompt-memory tables are RLS-protected and only granted to `service_role`, so hidden prompts, prompt candidates, prompt execution memory, optimizer rollups, and related job data stay server-side.
 
 ## `profiles`
 
@@ -86,6 +87,8 @@ This table stores prompt-level results inside a run.
 - `target_rank_position` stores the target's rank when it was mentioned.
 - `source_urls` stores cited URLs as a JSON array.
 
+During the Full V3 rollout, `analysis_runs` and `analysis_items` remain the product-facing compatibility storage that powers the existing app surfaces. New prompt-memory storage is additive and does not replace these tables yet.
+
 Access to analysis items is protected through the owning analysis run, so users can only see items from their own runs.
 
 ## `prompt_library`
@@ -122,6 +125,31 @@ This internal table stores generated or manually proposed prompts before they ar
 - `rejection_reason`, `validation_errors`, `reviewed_by`, and `reviewed_at` support auditable rejection and approval workflows.
 - `metadata` is a JSON object for structured candidate notes, supporting evidence, or future workflow details.
 - `promoted_prompt_library_id` can link a promoted candidate to the immutable prompt-library row it created.
+
+## `prompt_run_results`
+
+This internal table stores one fact row per executed prompt instance for prompt memory, optimizer analysis, and auditable lineage.
+
+- `project_id` and `analysis_run_id` keep each fact row attached to the project and run that produced it.
+- `analysis_item_id` can link a fact row back to the compatibility `analysis_items` row during rollout without making that product-facing table do optimizer duty.
+- `prompt_library_id`, `prompt_candidate_id`, `prompt_set_id`, and `prompt_set_item_id` preserve optional lineage back to the immutable prompt source, candidate, set, and set membership used at execution time.
+- `prompt_set_key`, `prompt_set_version`, `prompt_role`, `prompt_bucket`, `prompt_origin`, `evaluator_version`, and `kpi_schema_version` make prompt selection, scoring scope, and evaluator lineage explicit at row level.
+- `model_provider`, `model_name`, and `model_params` preserve the provider and model configuration used for that execution.
+- `prompt_text`, `raw_answer`, `raw_citations`, and `evaluator_output` store the executed prompt, model output, citation payload, and structured evaluator result needed for audits and future optimizer logic.
+- KPI-oriented fields such as `target_mentioned`, `target_rank_position`, `target_sentiment`, `recommendation_strength`, citation counts, competitor counts, and quality signals store optimizer-friendly facts directly instead of forcing rollup jobs to re-parse raw JSON later.
+- `counts_toward_visibility_score` explicitly isolates whether a prompt row is eligible for the main score.
+- Any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and `prompt_role = 'core'`. Diagnostic and exploratory rows may support the other five report sections, but they must never change the client-facing main score.
+
+## `prompt_performance_rollups`
+
+This internal table stores aggregated prompt performance windows over time.
+
+- `prompt_library_id` identifies the immutable approved prompt being measured, while `prompt_set_id` can optionally preserve the set context the prompt was evaluated within.
+- `window_start` and `window_end` define the aggregation window for the rollup row.
+- `platform`, `evaluator_version`, and `kpi_schema_version` keep the rollup segmented by execution surface and evaluator contract when needed.
+- `times_used`, mention/recommendation/top-rate fields, average rank and visibility fields, and quality signals such as `relevance_score`, `discrimination_score`, `stability_score`, `evidence_richness_score`, `actionability_score`, and `quality_score` give the optimizer a compact memory layer without scanning every raw fact row.
+- `recommendation` is a JSON object for structured optimizer notes, promotion guidance, or retirement guidance for that prompt and window.
+- The uniqueness rule is scoped to prompt, prompt-set context, time window, platform, evaluator version, and KPI schema version so the same rollup window is not silently duplicated.
 
 ## `prompt_sets`
 
@@ -179,3 +207,5 @@ How it works:
 `round(100 * (0.5 * mention_rate + 0.3 * average_rank_score + 0.2 * citation_rate))`
 
 Projects without a completed run still appear in the view. In that case, `latest_run_at` is `null`, rates default to `0`, and `average_rank` stays `null` because there is no ranking data yet.
+
+The current view still reads from `analysis_items` during rollout. If client-facing scoring later reads from `prompt_run_results`, it must preserve the same core-only rule by filtering to rows where `counts_toward_visibility_score = true` and `prompt_role = 'core'`.

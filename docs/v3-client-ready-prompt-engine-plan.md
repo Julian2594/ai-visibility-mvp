@@ -229,6 +229,7 @@ Add these fields to existing tables:
 - Keep `analysis_runs` and `analysis_items` as the main product-facing storage during rollout
 - add `prompt_run_results` as the optimizer-friendly fact table
 - dual-write lineage and KPI facts so current UI surfaces do not break while V3 is being introduced
+- any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and `prompt_role = 'core'`
 
 ### Migration sequence
 
