@@ -6,6 +6,7 @@ Current migrations in the repo:
 
 - `database/001_init.sql`
 - `database/007_prompt_library_foundation.sql`
+- `database/008_prompt_candidates_and_jobs.sql`
 
 ## Shared behavior
 
@@ -16,7 +17,7 @@ Current migrations in the repo:
 - `projects` and `analysis_runs` are protected directly by `user_id`.
 - `competitors` are protected through the owning project.
 - `analysis_items` are protected through the owning analysis run.
-- Internal prompt-memory tables are RLS-protected and only granted to `service_role`, so hidden prompts stay server-side.
+- Internal prompt-memory tables are RLS-protected and only granted to `service_role`, so hidden prompts, prompt candidates, and optimizer job data stay server-side.
 
 ## `profiles`
 
@@ -77,7 +78,7 @@ This table stores prompt-level results inside a run.
 - `prompt_origin` stores where the prompt came from. Existing rows are backfilled to `legacy_rule_file`.
 - `counts_toward_visibility_score` makes score isolation explicit. Existing rows are backfilled to `true`, which preserves legacy core-only behavior.
 - `prompt_library_id` can link an executed item back to an approved immutable prompt definition.
-- `prompt_candidate_id` is reserved for future lineage to prompt candidates added in later V3 migrations.
+- `prompt_candidate_id` can link an executed item back to a reviewed prompt candidate for prompt-memory lineage.
 - `status` starts at `pending` and can be updated as the item is processed.
 - `raw_output` stores the raw model response text.
 - `parsed_output` stores the structured parsed result as JSON.
@@ -97,6 +98,30 @@ This internal table stores approved prompt definitions for prompt memory.
 - `lifecycle_status`, `is_core`, and `is_active` separate approval state from whether the prompt is actively selectable.
 - `rule_version` and `core_prompt_set_version` preserve lineage to the rule pack or explicit core set version.
 - `metadata` is a JSON object, `risk_flags` is a JSON array, and `supersedes_prompt_id` supports explicit prompt lineage over time.
+
+## `prompt_generation_jobs`
+
+This internal table stores async-friendly job records for exploratory prompt generation, optimizer suggestion generation, candidate validation, and similar future server-side work.
+
+- `project_id`, `analysis_run_id`, and `source_prompt_set_id` optionally tie a job back to the project, run, or prompt set that triggered it.
+- `job_type` is constrained so job families stay explicit and auditable.
+- `status` tracks the job lifecycle from `pending` through terminal states such as `completed` or `failed`.
+- Targeting fields such as `sector_key`, `target_type`, `geo_scope`, `geo_name`, and `language_code` preserve the context used to generate or validate candidates.
+- `input_context` and `output_summary` are JSON objects for structured inputs and summarized outputs, while `validation_errors` is a JSON array.
+- `raw_response` can store the unnormalized model payload for audit/debug use.
+- `generator_version`, `model_provider`, and `model_name` preserve version lineage for generation logic and provider calls.
+
+## `prompt_candidates`
+
+This internal table stores generated or manually proposed prompts before they are approved into the prompt library.
+
+- `generation_job_id` can link the candidate to the exploratory or optimizer job that created it.
+- `candidate_text` stores the proposed prompt and `candidate_hash` is globally unique, mirroring `prompt_library.prompt_hash`, so identical prompt text does not create duplicate review queues.
+- Targeting fields such as `sector_key`, `target_type`, `geo_scope`, `geo_name`, `language_code`, `persona_key`, `intent_stage`, and `prompt_bucket` preserve the candidate's intended selection context.
+- `validation_status`, `review_status`, and `promotion_status` keep validation, human review, and library promotion separate.
+- `rejection_reason`, `validation_errors`, `reviewed_by`, and `reviewed_at` support auditable rejection and approval workflows.
+- `metadata` is a JSON object for structured candidate notes, supporting evidence, or future workflow details.
+- `promoted_prompt_library_id` can link a promoted candidate to the immutable prompt-library row it created.
 
 ## `prompt_sets`
 
