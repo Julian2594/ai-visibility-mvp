@@ -1,5 +1,6 @@
 import { runAnalysisForProject } from "@/lib/analysis-engine";
 import type { CompetitorRecord, ProjectRecord } from "@/lib/projects";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -70,6 +71,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
   try {
     const run = await runAnalysisForProject({
       supabase,
+      promptStorage: createAdminClient(),
       userId: user.id,
       project,
       competitors,

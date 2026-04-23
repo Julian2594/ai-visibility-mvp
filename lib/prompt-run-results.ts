@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { NormalizedKpiFacts } from "./kpi-evaluation-engine.ts";
 import {
   LEGACY_CORE_PROMPT_SET_KEY,
   LEGACY_CORE_PROMPT_SET_VERSION,
   LEGACY_PROMPT_SOURCE_TYPE,
 } from "./prompt-rule-loader.ts";
+import type { PromptScoreResult } from "./scoring-engine.ts";
 import {
   PROMPT_SOURCE_TYPES,
   parsePromptRole,
@@ -95,6 +97,11 @@ export type AnalysisItemForPromptRunResult =
   | CompletedAnalysisItemForPromptRunResult
   | FailedAnalysisItemForPromptRunResult;
 
+export type PromptRunProviderOutput = {
+  answer_text: string;
+  source_urls: string[];
+};
+
 export type WritePromptRunResultFromAnalysisItemInput = {
   project_id: string;
   analysis_run_id: string;
@@ -105,6 +112,9 @@ export type WritePromptRunResultFromAnalysisItemInput = {
   model_provider?: string | null;
   model_name?: string | null;
   model_params?: JsonObject | null;
+  provider_output?: PromptRunProviderOutput | null;
+  normalized_result?: NormalizedKpiFacts | null;
+  prompt_scoring_result?: PromptScoreResult | null;
 };
 
 function formatSupabaseError(fallbackMessage: string, error: QueryError) {
@@ -251,13 +261,57 @@ function buildLegacyPromptVisibilityScore(
 }
 
 function buildCompletedResultPayload(
-  item: CompletedAnalysisItemForPromptRunResult,
+  input: WritePromptRunResultFromAnalysisItemInput & {
+    analysis_item: CompletedAnalysisItemForPromptRunResult;
+  },
 ) {
-  const competitorResults = item.parsed_output.competitor_mentions.map((mention) => ({
-    name: mention.name,
-    mentioned: mention.mentioned,
-    rank_position: mention.rank_position,
-  }));
+  const { analysis_item: item, normalized_result: normalizedResult } = input;
+
+  if (normalizedResult) {
+    const promptScore = input.prompt_scoring_result;
+
+    return {
+      raw_answer:
+        input.provider_output?.answer_text ?? item.parsed_output.answer_text,
+      raw_citations: [...normalizedResult.source_urls],
+      evaluator_output: normalizedResult,
+      target_mentioned: normalizedResult.target_mentioned,
+      target_rank_position: normalizedResult.target_rank_position,
+      target_sentiment: normalizedResult.target_sentiment,
+      recommendation_strength: normalizedResult.recommendation_strength,
+      competitor_mentions_count: normalizedResult.competitor_mentions_count,
+      competitor_results: normalizedResult.competitor_results.map((competitor) => ({
+        name: competitor.name,
+        mentioned: competitor.mentioned,
+        rank_position: competitor.rank_position,
+        recommendation_strength: competitor.recommendation_strength,
+        sentiment: competitor.sentiment,
+      })),
+      owned_citation_count: normalizedResult.owned_citation_count,
+      third_party_citation_count: normalizedResult.third_party_citation_count,
+      citation_count: normalizedResult.citation_count,
+      evidence_richness_score: normalizedResult.evidence_richness_score,
+      actionability_score: normalizedResult.actionability_score,
+      confidence_score: normalizedResult.confidence_score,
+      visibility_score:
+        promptScore?.status === "scored"
+          ? promptScore.target_visibility_score
+          : buildLegacyPromptVisibilityScore(
+              normalizedResult.target_mentioned,
+              normalizedResult.target_rank_position,
+              normalizedResult.citation_count,
+            ),
+      error_message: null,
+    };
+  }
+
+  const competitorResults = item.parsed_output.competitor_mentions.map(
+    (mention) => ({
+      name: mention.name,
+      mentioned: mention.mentioned,
+      rank_position: mention.rank_position,
+    }),
+  );
   const citationCount = item.source_urls.length;
 
   return {
@@ -285,10 +339,16 @@ function buildCompletedResultPayload(
   };
 }
 
-function buildFailedResultPayload(item: FailedAnalysisItemForPromptRunResult) {
+function buildFailedResultPayload(
+  input: WritePromptRunResultFromAnalysisItemInput & {
+    analysis_item: FailedAnalysisItemForPromptRunResult;
+  },
+) {
+  const { analysis_item: item } = input;
+
   return {
-    raw_answer: null,
-    raw_citations: [],
+    raw_answer: input.provider_output?.answer_text ?? null,
+    raw_citations: [...(input.provider_output?.source_urls ?? [])],
     evaluator_output: item.parsed_output,
     target_mentioned: false,
     target_rank_position: null,
@@ -323,8 +383,16 @@ function buildPromptRunResultPayload(
     LEGACY_ANALYSIS_KPI_SCHEMA_VERSION;
   const resultPayload =
     input.analysis_item.status === "completed"
-      ? buildCompletedResultPayload(input.analysis_item)
-      : buildFailedResultPayload(input.analysis_item);
+      ? buildCompletedResultPayload(
+          input as WritePromptRunResultFromAnalysisItemInput & {
+            analysis_item: CompletedAnalysisItemForPromptRunResult;
+          },
+        )
+      : buildFailedResultPayload(
+          input as WritePromptRunResultFromAnalysisItemInput & {
+            analysis_item: FailedAnalysisItemForPromptRunResult;
+          },
+        );
 
   return {
     project_id: normalizeRequiredString(input.project_id, "project_id"),

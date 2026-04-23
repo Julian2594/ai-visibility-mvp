@@ -1,5 +1,3 @@
-import "server-only";
-
 import {
   buildProjectSnapshot,
   buildTopCitedSources,
@@ -8,22 +6,46 @@ import {
 import {
   createPromptRunResultsStore,
   resolvePromptRunLineage,
-  LEGACY_ANALYSIS_EVALUATOR_VERSION,
-  LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
 } from "@/lib/prompt-run-results";
+import {
+  EVALUATOR_VERSION as KPI_EVALUATOR_VERSION,
+  KPI_SCHEMA_VERSION,
+  type KpiEvaluationFailure,
+  type KpiEvaluationSuccess,
+  type NormalizedKpiFacts,
+  evaluateKpiFacts,
+} from "@/lib/kpi-evaluation-engine";
 import {
   DEFAULT_ANALYSIS_MODE,
   OPENAI_MODEL_CONFIG,
   type AnalysisMode,
   requestStructuredResponse,
 } from "@/lib/openai-client";
+import type { FrozenRunPrompt } from "@/lib/prompt-set-manager";
+import { createPromptSetManager } from "@/lib/prompt-set-manager";
 import type { GeneratedPrompt } from "@/lib/prompt-engine";
-import { generatePromptsForProject } from "@/lib/prompt-engine";
+import {
+  generatePromptsForProject,
+  getPromptRulesForProject,
+} from "@/lib/prompt-engine";
 import type { CompetitorRecord, ProjectRecord } from "@/lib/projects";
+import {
+  PROMPT_BUCKETS,
+  type PromptBucket,
+  type PromptRole,
+} from "@/lib/prompt-v3-domain";
+import {
+  SCORING_VERSION,
+  scorePromptResult,
+  scorePromptResults,
+  type PromptScoringInput,
+} from "@/lib/scoring-engine";
+import { LEGACY_CORE_PROMPT_SET_VERSION } from "@/lib/prompt-rule-loader";
 
 type SupabaseServerClient = Awaited<
   ReturnType<(typeof import("@/lib/supabase/server"))["createClient"]>
 >;
+type PromptStorageClient = Pick<SupabaseServerClient, "from">;
 
 type MentionedEntityType = "target" | "competitor" | "other";
 
@@ -67,24 +89,40 @@ export type AnalysisOutput = {
   confidence_notes: string;
 };
 
+type StoredCompletedAnalysisOutput = AnalysisOutput & {
+  normalized_result: NormalizedKpiFacts;
+  kpi_evaluation: {
+    status: "completed";
+    evaluator_version: string;
+    kpi_schema_version: string;
+    raw_output_text: string;
+    raw_evaluator_output: Record<string, unknown>;
+  };
+};
+
+type AnalysisItemCommonResult = {
+  id: string;
+  prompt_key: string;
+  prompt_bucket: string;
+  prompt_text: string;
+  prompt_set_key: string;
+  prompt_set_version: string;
+  prompt_role: PromptRole;
+  prompt_origin: string;
+  counts_toward_visibility_score: boolean;
+  evaluator_version: string;
+};
+
 export type AnalysisItemResult =
-  | {
-      id: string;
-      prompt_key: string;
-      prompt_bucket: string;
-      prompt_text: string;
+  | (AnalysisItemCommonResult & {
       status: "completed";
       raw_output: string;
-      parsed_output: AnalysisOutput;
+      parsed_output: StoredCompletedAnalysisOutput;
       target_mentioned: boolean;
       target_rank_position: number | null;
       source_urls: string[];
-    }
-  | {
-      id: string;
-      prompt_key: string;
-      prompt_bucket: string;
-      prompt_text: string;
+    })
+  | (AnalysisItemCommonResult & {
       status: "failed";
       raw_output: string;
       parsed_output: Record<string, unknown>;
@@ -92,7 +130,13 @@ export type AnalysisItemResult =
       target_rank_position: null;
       source_urls: [];
       error_message: string;
-    };
+    });
+
+type AnalysisEngineDependencies = {
+  analyzePrompt?: typeof analyzePrompt;
+  evaluateKpiFacts?: typeof evaluateKpiFacts;
+  now?: () => string;
+};
 
 export type AnalysisRunResult = {
   runId: string;
@@ -105,11 +149,13 @@ export type AnalysisRunResult = {
 
 type RunAnalysisForProjectOptions = {
   supabase: SupabaseServerClient;
+  promptStorage?: PromptStorageClient;
   userId: string;
   project: ProjectRecord;
   competitors: CompetitorRecord[];
   prompts?: GeneratedPrompt[];
   mode?: AnalysisMode;
+  dependencies?: AnalysisEngineDependencies;
 };
 
 type ResolvedAnalysisPrompt = GeneratedPrompt &
@@ -620,7 +666,10 @@ function buildAnalysisModelParams(mode: AnalysisMode) {
   } satisfies Record<string, unknown>;
 }
 
-function buildRuleManifest(prompts: ResolvedAnalysisPrompt[], ruleVersion: string) {
+function buildRuleManifest(
+  prompts: ResolvedAnalysisPrompt[],
+  ruleVersion: string,
+) {
   const promptSets = Array.from(
     new Map(
       prompts.map((prompt) => [
@@ -644,19 +693,141 @@ function buildRuleManifest(prompts: ResolvedAnalysisPrompt[], ruleVersion: strin
 
   return {
     rule_version: ruleVersion,
-    evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
-    kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+    evaluator_version: KPI_EVALUATOR_VERSION,
+    kpi_schema_version: KPI_SCHEMA_VERSION,
+    scoring_version: SCORING_VERSION,
+    prompt_count: prompts.length,
     prompt_sets: promptSets,
   } satisfies Record<string, unknown>;
 }
 
-function resolvePrompts(
+function readPromptLibraryPromptKey(prompt: FrozenRunPrompt) {
+  if (!isObject(prompt.metadata)) {
+    return null;
+  }
+
+  const promptKey = normalizeText(prompt.metadata.prompt_key);
+  return promptKey.length ? promptKey : null;
+}
+
+function assertPromptMatchesActiveCorePrompt(
+  generatedPrompt: GeneratedPrompt,
+  activePrompt: FrozenRunPrompt,
+) {
+  const mismatchedFields: string[] = [];
+
+  if (generatedPrompt.prompt_bucket !== activePrompt.prompt_bucket) {
+    mismatchedFields.push("prompt_bucket");
+  }
+
+  if (generatedPrompt.geo_scope !== activePrompt.geo_scope) {
+    mismatchedFields.push("geo_scope");
+  }
+
+  if (generatedPrompt.persona_key !== activePrompt.persona_key) {
+    mismatchedFields.push("persona_key");
+  }
+
+  if (generatedPrompt.intent_stage !== activePrompt.intent_stage) {
+    mismatchedFields.push("intent_stage");
+  }
+
+  if (mismatchedFields.length) {
+    throw new Error(
+      `Active core_v1 prompt metadata for ${generatedPrompt.prompt_key} does not match the legacy generated prompt (${mismatchedFields.join(", ")}).`,
+    );
+  }
+}
+
+function overlayActiveCorePromptLineage(
+  generatedPrompt: GeneratedPrompt,
+  activePrompt: FrozenRunPrompt,
+) {
+  assertPromptMatchesActiveCorePrompt(generatedPrompt, activePrompt);
+
+  return {
+    ...generatedPrompt,
+    prompt_set_key: activePrompt.prompt_set_key,
+    prompt_set_version: activePrompt.prompt_set_version,
+    prompt_role: activePrompt.prompt_role,
+    prompt_origin: activePrompt.source_type,
+    counts_toward_visibility_score: activePrompt.counts_toward_visibility_score,
+    prompt_library_id: activePrompt.id,
+    prompt_candidate_id: null,
+    prompt_set_id: activePrompt.prompt_set_id,
+    prompt_set_item_id: activePrompt.prompt_set_item_id,
+  } satisfies GeneratedPrompt;
+}
+
+async function loadCompatibilityCorePrompts(
   project: ProjectRecord,
+  promptStorage: PromptStorageClient,
+) {
+  const generatedPrompts = generatePromptsForProject(project);
+  const promptRules = getPromptRulesForProject(project);
+  const promptSetManager = createPromptSetManager(promptStorage);
+  const activeCorePrompts = await promptSetManager.getCorePromptsForRun({
+    targeting: {
+      sector_key: promptRules.sectorKey,
+    },
+    set_versions: {
+      core: LEGACY_CORE_PROMPT_SET_VERSION,
+    },
+  });
+
+  if (!activeCorePrompts.length) {
+    throw new Error(
+      `Active core_v1 prompt set is unavailable for sector ${promptRules.sectorKey}.`,
+    );
+  }
+
+  if (activeCorePrompts.length !== generatedPrompts.length) {
+    throw new Error(
+      `Active core_v1 prompt set returned ${activeCorePrompts.length} prompts for sector ${promptRules.sectorKey}, but the compatibility flow requires ${generatedPrompts.length}.`,
+    );
+  }
+
+  const activePromptsByKey = new Map<string, FrozenRunPrompt>();
+
+  for (const activePrompt of activeCorePrompts) {
+    const promptKey = readPromptLibraryPromptKey(activePrompt);
+
+    if (!promptKey) {
+      throw new Error(
+        `Prompt library row ${activePrompt.id} is missing metadata.prompt_key for the active core_v1 set.`,
+      );
+    }
+
+    if (activePromptsByKey.has(promptKey)) {
+      throw new Error(
+        `Active core_v1 prompt set contains a duplicate prompt_key mapping for ${promptKey}.`,
+      );
+    }
+
+    activePromptsByKey.set(promptKey, activePrompt);
+  }
+
+  return generatedPrompts.map((generatedPrompt) => {
+    const activePrompt = activePromptsByKey.get(generatedPrompt.prompt_key);
+
+    if (!activePrompt) {
+      throw new Error(
+        `Active core_v1 prompt set is missing prompt ${generatedPrompt.prompt_key}.`,
+      );
+    }
+
+    return overlayActiveCorePromptLineage(generatedPrompt, activePrompt);
+  });
+}
+
+async function resolvePrompts(
+  project: ProjectRecord,
+  promptStorage: PromptStorageClient,
   prompts?: GeneratedPrompt[],
 ) {
   const promptsToAnalyze = prompts?.length
     ? prompts.map((prompt) => ({ ...prompt }))
-    : generatePromptsForProject(project);
+    : await loadCompatibilityCorePrompts(project, promptStorage);
 
   const resolvedPrompts = promptsToAnalyze.map(
     (prompt) =>
@@ -701,39 +872,201 @@ async function updateAnalysisItem(
   }
 }
 
-function buildFailureResult(
+function buildProviderFailureParsedOutput(error: unknown) {
+  const errorMessage =
+    error instanceof Error ? error.message : "Unknown analysis item failure.";
+
+  return error instanceof AnalysisOutputError
+    ? {
+        failure_stage: "provider",
+        error_message: errorMessage,
+        raw_parsed_output: error.parsedOutput ?? null,
+      }
+    : {
+        failure_stage: "provider",
+        error_message: errorMessage,
+      };
+}
+
+function buildProviderFailureResult(
   item: InsertedAnalysisItemRow,
+  prompt: ResolvedAnalysisPrompt,
   error: unknown,
-): AnalysisItemResult {
+): Extract<AnalysisItemResult, { status: "failed" }> {
   const errorMessage =
     error instanceof Error ? error.message : "Unknown analysis item failure.";
   const rawOutput =
     error instanceof AnalysisOutputError
       ? error.rawOutputText
       : errorMessage;
-  const parsedOutput =
-    error instanceof AnalysisOutputError
-      ? {
-          error_message: errorMessage,
-          raw_parsed_output: error.parsedOutput ?? null,
-        }
-      : {
-          error_message: errorMessage,
-        };
 
   return {
     id: item.id,
     prompt_key: item.prompt_key,
     prompt_bucket: item.prompt_bucket,
     prompt_text: item.prompt_text,
+    prompt_set_key: prompt.prompt_set_key,
+    prompt_set_version: prompt.prompt_set_version,
+    prompt_role: prompt.prompt_role,
+    prompt_origin: prompt.prompt_origin,
+    counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+    evaluator_version: KPI_EVALUATOR_VERSION,
     status: "failed",
     raw_output: rawOutput,
-    parsed_output: parsedOutput,
+    parsed_output: buildProviderFailureParsedOutput(error),
     target_mentioned: false,
     target_rank_position: null,
     source_urls: [],
     error_message: errorMessage,
   };
+}
+
+function normalizePromptBucketForScoring(
+  value: string | null | undefined,
+): PromptBucket | null {
+  return PROMPT_BUCKETS.includes(value as PromptBucket)
+    ? (value as PromptBucket)
+    : null;
+}
+
+function buildStoredCompletedParsedOutput(
+  analysisOutput: AnalysisOutput,
+  evaluation: KpiEvaluationSuccess,
+): StoredCompletedAnalysisOutput {
+  return {
+    ...analysisOutput,
+    normalized_result: evaluation.facts,
+    kpi_evaluation: {
+      status: "completed",
+      evaluator_version: evaluation.evaluator_version,
+      kpi_schema_version: evaluation.kpi_schema_version,
+      raw_output_text: evaluation.raw_output_text,
+      raw_evaluator_output: {
+        ...evaluation.raw_evaluator_output,
+      },
+    },
+  };
+}
+
+function buildEvaluatorFailureParsedOutput(
+  analysisOutput: AnalysisOutput,
+  evaluation: KpiEvaluationFailure,
+) {
+  return {
+    failure_stage: "evaluator",
+    error_message: `KPI evaluation failed: ${evaluation.error.message}`,
+    analysis_output: analysisOutput,
+    kpi_evaluation: {
+      status: "failed",
+      evaluator_version: evaluation.evaluator_version,
+      kpi_schema_version: evaluation.kpi_schema_version,
+      raw_output_text: evaluation.raw_output_text,
+      raw_evaluator_output: evaluation.raw_evaluator_output,
+      error: evaluation.error,
+    },
+  } satisfies Record<string, unknown>;
+}
+
+function buildEvaluatorFailureResult(
+  item: InsertedAnalysisItemRow,
+  prompt: ResolvedAnalysisPrompt,
+  analysisOutput: AnalysisOutput,
+  evaluation: KpiEvaluationFailure,
+): Extract<AnalysisItemResult, { status: "failed" }> {
+  return {
+    id: item.id,
+    prompt_key: item.prompt_key,
+    prompt_bucket: item.prompt_bucket,
+    prompt_text: item.prompt_text,
+    prompt_set_key: prompt.prompt_set_key,
+    prompt_set_version: prompt.prompt_set_version,
+    prompt_role: prompt.prompt_role,
+    prompt_origin: prompt.prompt_origin,
+    counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+    evaluator_version: evaluation.evaluator_version,
+    status: "failed",
+    raw_output: JSON.stringify(analysisOutput),
+    parsed_output: buildEvaluatorFailureParsedOutput(analysisOutput, evaluation),
+    target_mentioned: false,
+    target_rank_position: null,
+    source_urls: [],
+    error_message: `KPI evaluation failed: ${evaluation.error.message}`,
+  };
+}
+
+function buildCompletedScoringInput(
+  itemId: string,
+  prompt: ResolvedAnalysisPrompt,
+  facts: NormalizedKpiFacts,
+): PromptScoringInput {
+  return {
+    id: itemId,
+    prompt_role: prompt.prompt_role,
+    prompt_bucket: normalizePromptBucketForScoring(prompt.prompt_bucket),
+    counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+    status: "completed",
+    target_mentioned: facts.target_mentioned,
+    target_rank_position: facts.target_rank_position,
+    target_mention_type: facts.target_mention_type,
+    recommendation_strength: facts.recommendation_strength,
+    target_sentiment: facts.target_sentiment,
+    confidence_score: facts.confidence_score,
+    owned_citation_count: facts.owned_citation_count,
+    third_party_citation_count: facts.third_party_citation_count,
+    citation_count: facts.citation_count,
+    evidence_richness_score: facts.evidence_richness_score,
+    competitor_results: facts.competitor_results.map((competitor) => ({
+      name: competitor.name,
+      mentioned: competitor.mentioned,
+      rank_position: competitor.rank_position,
+      recommendation_strength: competitor.recommendation_strength,
+      sentiment: competitor.sentiment,
+    })),
+  };
+}
+
+function buildFailedScoringInput(
+  itemId: string,
+  prompt: ResolvedAnalysisPrompt,
+  error: {
+    code: string;
+    message: string;
+  },
+): PromptScoringInput {
+  return {
+    id: itemId,
+    prompt_role: prompt.prompt_role,
+    prompt_bucket: normalizePromptBucketForScoring(prompt.prompt_bucket),
+    counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+    status: "failed",
+    error,
+  };
+}
+
+function buildV3ScoreBreakdown(
+  scoringResult: ReturnType<typeof scorePromptResults>,
+  items: AnalysisItemResult[],
+) {
+  return {
+    scoring_version: scoringResult.scoring_version,
+    ai_visibility_score: scoringResult.ai_visibility_score,
+    search_intent_breakdown: scoringResult.search_intent_breakdown,
+    competitor_comparison: scoringResult.competitor_comparison,
+    recommendation_quality: scoringResult.recommendation_quality,
+    citation_evidence_strength: scoringResult.citation_evidence_strength,
+    growth_opportunities: scoringResult.growth_opportunities,
+    failures: scoringResult.failures,
+    visible_item_failures: items
+      .filter((item) => item.status === "failed")
+      .map((item) => ({
+        id: item.id,
+        prompt_key: item.prompt_key,
+        prompt_set_key: item.prompt_set_key,
+        prompt_role: item.prompt_role,
+        error_message: item.error_message,
+      })),
+    score_scope: "core_only",
+  } satisfies Record<string, unknown>;
 }
 
 function rankScore(rankPosition: number | null) {
@@ -752,31 +1085,42 @@ function buildRunSummary(
   const promptCount = items.length;
   const completedCount = items.filter((item) => item.status === "completed").length;
   const failedCount = promptCount - completedCount;
-  const mentionedCount = items.filter((item) => item.target_mentioned).length;
-  const rankedMentions = items.flatMap((item) =>
+  const visibilityItems = items.filter(
+    (item) =>
+      item.prompt_role === "core" && item.counts_toward_visibility_score,
+  );
+  const scorePromptCount = visibilityItems.length;
+  const mentionedCount = visibilityItems.filter((item) => item.target_mentioned).length;
+  const rankedMentions = visibilityItems.flatMap((item) =>
     item.target_mentioned && item.target_rank_position
       ? [item.target_rank_position]
       : [],
   );
-  const citationCount = items.filter((item) => item.source_urls.length > 0).length;
-  const competitorMentionTotal = items.reduce(
+  const citationCount = visibilityItems.filter(
+    (item) => item.source_urls.length > 0,
+  ).length;
+  const competitorMentionTotal = visibilityItems.reduce(
     (total, item) =>
       total +
       (item.status === "completed"
-        ? item.parsed_output.competitor_mentions.length
+        ? item.parsed_output.normalized_result.competitor_mentions_count
         : 0),
     0,
   );
 
-  const mentionRate = promptCount ? mentionedCount / promptCount : 0;
+  const mentionRate = scorePromptCount ? mentionedCount / scorePromptCount : 0;
   const averageRank = rankedMentions.length
     ? rankedMentions.reduce((sum, rank) => sum + rank, 0) / rankedMentions.length
     : null;
-  const citationRate = promptCount ? citationCount / promptCount : 0;
-  const competitorShare = promptCount ? competitorMentionTotal / promptCount : 0;
-  const averageRankScore = promptCount
-    ? items.reduce((sum, item) => sum + rankScore(item.target_rank_position), 0) /
-      promptCount
+  const citationRate = scorePromptCount ? citationCount / scorePromptCount : 0;
+  const competitorShare = scorePromptCount
+    ? competitorMentionTotal / scorePromptCount
+    : 0;
+  const averageRankScore = scorePromptCount
+    ? visibilityItems.reduce(
+        (sum, item) => sum + rankScore(item.target_rank_position),
+        0,
+      ) / scorePromptCount
     : 0;
   const visibilityScore = Math.round(
     100 * (0.5 * mentionRate + 0.3 * averageRankScore + 0.2 * citationRate),
@@ -794,7 +1138,7 @@ function buildRunSummary(
     competitor_share: competitorShare,
     visibility_score: visibilityScore,
     top_cited_sources: buildTopCitedSources(
-      items.map((item) => item.source_urls),
+      visibilityItems.map((item) => item.source_urls),
     ),
   };
 }
@@ -814,28 +1158,48 @@ function resolveRunStatus(items: AnalysisItemResult[]) {
 }
 
 function buildRunErrorMessage(items: AnalysisItemResult[]) {
-  const failedCount = items.filter((item) => item.status === "failed").length;
+  const failedItems = items.filter(
+    (item): item is Extract<AnalysisItemResult, { status: "failed" }> =>
+      item.status === "failed",
+  );
+  const failedCount = failedItems.length;
 
   if (!failedCount) {
     return null;
   }
 
+  const firstError = failedItems[0]?.error_message;
+
   if (failedCount === items.length) {
-    return "Every analysis item failed.";
+    return firstError
+      ? `Every analysis item failed. First error: ${firstError}`
+      : "Every analysis item failed.";
   }
 
-  return `${failedCount} of ${items.length} analysis items failed.`;
+  return firstError
+    ? `${failedCount} of ${items.length} analysis items failed. First error: ${firstError}`
+    : `${failedCount} of ${items.length} analysis items failed.`;
 }
 
 export async function runAnalysisForProject({
   supabase,
+  promptStorage = supabase,
   userId,
   project,
   competitors,
   prompts,
   mode = DEFAULT_ANALYSIS_MODE,
+  dependencies = {},
 }: RunAnalysisForProjectOptions): Promise<AnalysisRunResult> {
-  const { prompts: promptsToAnalyze, ruleVersion } = resolvePrompts(project, prompts);
+  const analyzePromptImpl = dependencies.analyzePrompt ?? analyzePrompt;
+  const evaluateKpiFactsImpl =
+    dependencies.evaluateKpiFacts ?? evaluateKpiFacts;
+  const now = dependencies.now ?? (() => new Date().toISOString());
+  const { prompts: promptsToAnalyze, ruleVersion } = await resolvePrompts(
+    project,
+    promptStorage,
+    prompts,
+  );
   const projectSnapshot = buildProjectSnapshot(project, competitors);
   const promptRunResults = createPromptRunResultsStore(supabase);
   const modelParams = buildAnalysisModelParams(mode);
@@ -855,7 +1219,7 @@ export async function runAnalysisForProject({
         status: "running",
         mode,
         rule_version: ruleVersion,
-        kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+        kpi_schema_version: KPI_SCHEMA_VERSION,
         project_snapshot: projectSnapshot,
         rule_manifest_json: buildRuleManifest(promptsToAnalyze, ruleVersion),
       })
@@ -876,7 +1240,7 @@ export async function runAnalysisForProject({
           prompt_key: prompt.prompt_key,
           prompt_bucket: prompt.prompt_bucket,
           prompt_text: prompt.prompt_text,
-          evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
+          evaluator_version: KPI_EVALUATOR_VERSION,
           prompt_set_key: prompt.prompt_set_key,
           prompt_set_version: prompt.prompt_set_version,
           prompt_origin: prompt.prompt_origin,
@@ -895,6 +1259,7 @@ export async function runAnalysisForProject({
       (insertedItems as InsertedAnalysisItemRow[]).map((item) => [item.prompt_key, item]),
     );
     const itemResults: AnalysisItemResult[] = [];
+    const scoringInputs: PromptScoringInput[] = [];
 
     // Sequential processing keeps the MVP run flow easier to reason about and debug.
     for (const prompt of promptsToAnalyze) {
@@ -909,39 +1274,91 @@ export async function runAnalysisForProject({
       });
 
       let finalizedItem: AnalysisItemResult;
+      let scoringInput: PromptScoringInput;
+      let providerOutput: AnalysisOutput | null = null;
+      let normalizedFacts: NormalizedKpiFacts | null = null;
 
       try {
-        const analysis = await analyzePrompt(project, competitors, prompt, mode);
-        const targetRankPosition =
-          analysis.parsedOutput.target_mentioned &&
-          analysis.parsedOutput.target_rank_position > 0
-            ? analysis.parsedOutput.target_rank_position
-            : null;
+        const analysis = await analyzePromptImpl(project, competitors, prompt, mode);
+        providerOutput = analysis.parsedOutput;
 
-        await updateAnalysisItem(supabase, item.id, {
-          status: "completed",
-          raw_output: analysis.rawOutputText,
-          parsed_output: analysis.parsedOutput,
-          target_mentioned: analysis.parsedOutput.target_mentioned,
-          target_rank_position: targetRankPosition,
-          source_urls: analysis.parsedOutput.source_urls,
+        const evaluation = await evaluateKpiFactsImpl({
+          customer_search_prompt: prompt.prompt_text,
+          ai_answer: analysis.parsedOutput.answer_text,
+          project,
+          competitors,
+          citation_data: analysis.parsedOutput.source_urls,
         });
 
-        const completedItem = {
-          id: item.id,
-          prompt_key: item.prompt_key,
-          prompt_bucket: item.prompt_bucket,
-          prompt_text: item.prompt_text,
-          status: "completed",
-          raw_output: analysis.rawOutputText,
-          parsed_output: analysis.parsedOutput,
-          target_mentioned: analysis.parsedOutput.target_mentioned,
-          target_rank_position: targetRankPosition,
-          source_urls: analysis.parsedOutput.source_urls,
-        } satisfies AnalysisItemResult;
-        finalizedItem = completedItem;
+        if (evaluation.status !== "completed") {
+          const failedItem = buildEvaluatorFailureResult(
+            item,
+            prompt,
+            analysis.parsedOutput,
+            evaluation,
+          );
+
+          await updateAnalysisItem(supabase, item.id, {
+            status: "failed",
+            raw_output: analysis.rawOutputText,
+            parsed_output: failedItem.parsed_output,
+            target_mentioned: false,
+            target_rank_position: null,
+            source_urls: [],
+          });
+
+          finalizedItem = {
+            ...failedItem,
+            raw_output: analysis.rawOutputText,
+          };
+          scoringInput = buildFailedScoringInput(item.id, prompt, {
+            code: evaluation.error.code,
+            message: evaluation.error.message,
+          });
+        } else {
+          normalizedFacts = evaluation.facts;
+          const storedParsedOutput = buildStoredCompletedParsedOutput(
+            analysis.parsedOutput,
+            evaluation,
+          );
+          const targetRankPosition = evaluation.facts.target_rank_position;
+
+          await updateAnalysisItem(supabase, item.id, {
+            status: "completed",
+            raw_output: analysis.rawOutputText,
+            parsed_output: storedParsedOutput,
+            target_mentioned: evaluation.facts.target_mentioned,
+            target_rank_position: targetRankPosition,
+            source_urls: evaluation.facts.source_urls,
+          });
+
+          finalizedItem = {
+            id: item.id,
+            prompt_key: item.prompt_key,
+            prompt_bucket: item.prompt_bucket,
+            prompt_text: item.prompt_text,
+            prompt_set_key: prompt.prompt_set_key,
+            prompt_set_version: prompt.prompt_set_version,
+            prompt_role: prompt.prompt_role,
+            prompt_origin: prompt.prompt_origin,
+            counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+            evaluator_version: evaluation.evaluator_version,
+            status: "completed",
+            raw_output: analysis.rawOutputText,
+            parsed_output: storedParsedOutput,
+            target_mentioned: evaluation.facts.target_mentioned,
+            target_rank_position: targetRankPosition,
+            source_urls: evaluation.facts.source_urls,
+          } satisfies AnalysisItemResult;
+
+          scoringInput = buildCompletedScoringInput(
+            item.id,
+            prompt,
+            evaluation.facts,
+          );
+        }
       } catch (error) {
-        const failedItem = buildFailureResult(item, error);
+        const failedItem = buildProviderFailureResult(item, prompt, error);
 
         await updateAnalysisItem(supabase, item.id, {
           status: "failed",
@@ -952,6 +1369,59 @@ export async function runAnalysisForProject({
           source_urls: [],
         });
         finalizedItem = failedItem;
+        scoringInput = buildFailedScoringInput(item.id, prompt, {
+          code:
+            error instanceof AnalysisOutputError
+              ? "invalid_provider_output"
+              : "provider_request_failed",
+          message: failedItem.error_message,
+        });
+      }
+
+      let promptScore = scorePromptResult(scoringInput);
+
+      if (promptScore.status === "failed" && finalizedItem.status === "completed") {
+        const scoringErrorMessage = `Scoring failed: ${promptScore.error.message}`;
+        const scoringFailedItem = {
+          id: item.id,
+          prompt_key: item.prompt_key,
+          prompt_bucket: item.prompt_bucket,
+          prompt_text: item.prompt_text,
+          prompt_set_key: prompt.prompt_set_key,
+          prompt_set_version: prompt.prompt_set_version,
+          prompt_role: prompt.prompt_role,
+          prompt_origin: prompt.prompt_origin,
+          counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+          evaluator_version: finalizedItem.evaluator_version,
+          status: "failed" as const,
+          raw_output: finalizedItem.raw_output,
+          parsed_output: {
+            failure_stage: "scoring",
+            error_message: scoringErrorMessage,
+            analysis_output: providerOutput,
+            normalized_result: normalizedFacts,
+            scoring_error: promptScore.error,
+          },
+          target_mentioned: false as const,
+          target_rank_position: null,
+          source_urls: [] as [],
+          error_message: scoringErrorMessage,
+        } satisfies AnalysisItemResult;
+
+        await updateAnalysisItem(supabase, item.id, {
+          status: "failed",
+          raw_output: scoringFailedItem.raw_output,
+          parsed_output: scoringFailedItem.parsed_output,
+          target_mentioned: false,
+          target_rank_position: null,
+          source_urls: [],
+        });
+        finalizedItem = scoringFailedItem;
+        scoringInput = buildFailedScoringInput(item.id, prompt, {
+          code: promptScore.error.code,
+          message: promptScore.error.message,
+        });
+        promptScore = scorePromptResult(scoringInput);
       }
 
       await promptRunResults.writeFromAnalysisItemResult({
@@ -959,26 +1429,35 @@ export async function runAnalysisForProject({
         analysis_run_id: runId,
         analysis_item: finalizedItem,
         prompt,
-        evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
-        kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+        evaluator_version: finalizedItem.evaluator_version,
+        kpi_schema_version: KPI_SCHEMA_VERSION,
         model_provider: "openai",
         model_name: modeConfig.model,
         model_params: modelParams,
+        provider_output: providerOutput,
+        normalized_result: normalizedFacts,
+        prompt_scoring_result: promptScore,
       });
 
       itemResults.push(finalizedItem);
+      scoringInputs.push(scoringInput);
     }
 
+    const scoringResult = scorePromptResults(scoringInputs);
     const summary = buildRunSummary(itemResults, mode, ruleVersion);
+    const summaryJson = {
+      ...summary,
+      v3_score_breakdown: buildV3ScoreBreakdown(scoringResult, itemResults),
+    };
     const runStatus = resolveRunStatus(itemResults);
 
     const { error: finalizeRunError } = await supabase
       .from("analysis_runs")
       .update({
         status: runStatus,
-        summary_json: summary,
+        summary_json: summaryJson,
         error_message: buildRunErrorMessage(itemResults),
-        completed_at: new Date().toISOString(),
+        completed_at: now(),
       })
       .eq("id", runId);
 
@@ -1002,7 +1481,7 @@ export async function runAnalysisForProject({
           status: "failed",
           error_message:
             error instanceof Error ? error.message : "Analysis run failed.",
-          completed_at: new Date().toISOString(),
+          completed_at: now(),
         })
         .eq("id", runId);
     }

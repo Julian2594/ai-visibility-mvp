@@ -26,11 +26,17 @@ These values are never read from client-side code.
    Supabase.
 2. The caller either passes generated prompts in or lets the engine call
    `generatePromptsForProject(project)` internally.
+   - when prompts are generated internally, the engine also loads the active
+     `core_v1` prompt set from the prompt library/set manager and overlays that
+     lineage onto the rendered 10-prompt compatibility pack
 3. The engine creates one `analysis_runs` row with:
    - `user_id`
    - `project_id`
    - `mode`
    - `rule_version`
+   - `kpi_schema_version = kpi_facts_v1`
+   - `rule_manifest_json`, including the active prompt-set lineage and scoring
+     manifest metadata
    - the exact `project_snapshot`, including both the saved project fields and
      the saved competitors captured for that run
 4. The engine inserts one `analysis_items` row per generated prompt with:
@@ -40,43 +46,62 @@ These values are never read from client-side code.
    - prompt lineage fields such as `prompt_set_key`, `prompt_set_version`,
      `prompt_origin`, `counts_toward_visibility_score`, and prompt library or
      candidate ids when the prompt metadata includes them
-   - legacy compatibility evaluator metadata:
-     `evaluator_version = analysis_normalizer_v1`
+   - V3 evaluator metadata:
+     `evaluator_version = kpi-evaluator-v1`
    - initial `pending` status
 5. Each item is processed server-side, one prompt at a time:
    - status becomes `running`
    - the OpenAI Responses API is called
    - web search is enabled
    - Structured Outputs enforce the analysis schema
-6. On success, the engine stores:
+6. On provider success, the engine also runs the KPI Evaluation Engine.
+   - normalized V3 facts are stored inside `analysis_items.parsed_output`
+   - `analysis_items.target_mentioned`, `target_rank_position`, and
+     `source_urls` are updated from the normalized evaluator facts
+   - provider, evaluator, and scoring failures stay explicit instead of
+     silently falling back
+7. On full item success, the engine stores:
    - `raw_output` as the raw JSON text returned by the model
-   - `parsed_output` as normalized JSON
+   - `parsed_output` as the legacy normalized payload plus nested KPI
+     evaluation details and normalized V3 facts
    - `target_mentioned`
    - `target_rank_position`
    - `source_urls`
    - final item status `completed`
-7. On item failure, the engine does not stop the whole run immediately:
+8. On item failure, the engine does not stop the whole run immediately:
    - that `analysis_items` row is marked `failed`
    - `raw_output` stores the error text or raw invalid output
-   - `parsed_output` stores an error object for debugging
+   - `parsed_output` stores an explicit provider, evaluator, or scoring error
+     object for debugging
    - the engine continues with the remaining prompts
-8. After each item reaches a final state, the engine also dual-writes one
+9. After each item reaches a final state, the engine also dual-writes one
    `prompt_run_results` row for the same executed prompt:
    - `analysis_runs` and `analysis_items` remain the product-facing
      compatibility storage during rollout
    - `prompt_run_results` becomes the optimizer-oriented fact table
-   - current legacy analysis runs write
-     `evaluator_version = analysis_normalizer_v1` and
-     `kpi_schema_version = analysis_item_result_v1`
+   - when KPI evaluation succeeds, prompt-run rows store the normalized V3
+     facts and per-prompt scoring-engine output
    - `diagnostic` and `exploratory` prompts are forced to
      `counts_toward_visibility_score = false` even if a caller tries to mark
      them otherwise
-9. After all prompts finish, the engine updates `analysis_runs` with:
+10. After all prompts finish, the engine updates `analysis_runs` with:
    - final status
    - `summary_json`
+   - legacy compatibility summary fields that keep the current dashboard and
+     run pages working
+   - nested `summary_json.v3_score_breakdown`, populated by the V3 Scoring
+     Engine
    - top cited source counts inside `summary_json.top_cited_sources`
    - `completed_at`
    - a run-level error message when some or all items failed
+
+## Score guardrail
+
+- the client-facing `AI Visibility Score` remains the legacy compatibility
+  score during this phase
+- that score is still derived from core prompts only
+- diagnostic and exploratory prompts can be stored and scored internally, but
+  they do not change the main score
 
 ## Supported mode
 
