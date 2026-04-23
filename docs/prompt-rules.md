@@ -2,58 +2,117 @@
 
 This app generates hidden analysis prompts on the server from JSON rule files in `config/prompt-rules`.
 
-## Which files matter
+## Active legacy core_v1 scaffolding
 
-- `config/prompt-rules/base.json` defines the shared version, the bucket layout, and the exact prompt count.
-- `config/prompt-rules/website.json` adds defaults for website projects.
-- `config/prompt-rules/service.json` adds defaults for service projects.
-- `config/prompt-rules/product.json` adds defaults for product projects.
-- `config/prompt-rules/brand.json` adds defaults for brand projects.
+The compatibility-preserving legacy `core_v1` pack is the historical Singapore SME 10-prompt rule scaffold:
+
+- `config/prompt-rules/base.json`
+- `config/prompt-rules/geo/singapore.json`
+- `config/prompt-rules/sectors/*.json`
+
+`lib/prompt-rule-loader.ts` is the canonical loader for these files. `lib/prompt-engine.ts` now re-exports the runtime generation helpers from that loader so prompt rendering and prompt-library import stay aligned.
+
+The older target-type files:
+
+- `config/prompt-rules/website.json`
+- `config/prompt-rules/service.json`
+- `config/prompt-rules/product.json`
+- `config/prompt-rules/brand.json`
+
+are legacy leftovers and are not the active source for the restored 10-prompt `core_v1` pack.
 
 ## How generation works
 
-When a project needs prompts, the engine reads `base.json` and the JSON file that matches the project's `target_type`.
+The loader validates:
 
-The engine then creates one merged rule set:
+- `base.json` for the shared version, bucket layout, prompt count, and geo rule file
+- `geo/singapore.json` for geo scope templates and default location context
+- each file in `sectors/` for its 10 ordered prompt templates and targeting metadata
 
-- `base.json` supplies the shared bucket structure and `rule_version`
-- the target-type file supplies the default audience, default use cases, and extra guidance for that kind of project
+At runtime, one sector pack is selected from `project.sector_key` when available, otherwise a deterministic fallback is used from `target_type`.
 
-The current base rules require exactly 8 prompts per run, so the engine validates that count and throws an error if the rule files drift away from that contract.
+The current restored legacy pack requires exactly 10 prompts per sector file across 8 buckets:
+
+- `best_options`
+- `nearby_local`
+- `alternatives_compare`
+- `price_value`
+- `trust_reviews`
+- `use_case`
+- `urgent_availability`
+- `audience_fit`
 
 ## How project fields are used
 
-The engine uses these project fields to fill placeholders in the templates:
+The rendered prompt pack is still server-side only. The loader uses:
 
-- `target_type` selects which target-specific rule file to merge with the base rules
-- `category` fills prompts like "best {category} options"
-- `market` fills prompts like "top {category} solutions in {market}"
-- `country` fills the geo bucket
-- `description` is used as a fallback signal to infer a category or audience when the explicit fields are missing
+- `sector_key` to select the sector scaffold when provided
+- `category`, `market`, `country`, and `description` to resolve prompt placeholders
+- `primary_location` and `service_areas` to resolve `near me` and district-style geo phrases
 
-Safe fallbacks are applied when a field is blank:
+If fields are blank, the loader falls back to the sector and geo defaults stored in the rule files.
 
-- missing `category` falls back to a target-type label like `services` or `products`
-- missing `market` falls back to the project's country market or `the broader market`
-- missing `country` falls back to `my country`
-- missing audience/use-case details fall back to the target-type defaults from the JSON rules
-
-## What the engine returns
-
-Each generated prompt includes:
+Each rendered prompt includes:
 
 - `prompt_key`
 - `prompt_bucket`
 - `prompt_text`
+- `topic_key`
+- `topic_label`
+- `persona_key`
+- `geo_scope`
+- `intent_stage`
 - `rule_version`
 
-The normal UI should not display these prompts. They are intended for server-side analysis and storage only.
+The normal UI should not display these prompts.
 
-## Rule versioning
+## Legacy core_v1 import
 
-`rule_version` comes from `config/prompt-rules/base.json`.
+`prepareLegacyCoreV1ImportPlan()` loads every sector file and prepares:
 
-If you change any prompt-rule file and want future runs to clearly record that change, bump the `version` in `base.json` before running new analyses.
+- one compatibility-preserving `prompt_sets` record for `core_v1`
+- one `prompt_library` record per imported legacy prompt template
+- deterministic `prompt_set_items` membership for all imported prompts
+
+Imported prompt-library rows use:
+
+- `source_type = 'legacy_rule_file'`
+- `lifecycle_status = 'active'`
+- `is_core = true`
+- `is_active = true`
+- `core_prompt_set_version = 'core_v1'`
+
+The import stores the template text from the rule file, not a project-specific rendered prompt. Metadata captures the exact source rule files, versions, prompt key, topic labels, and compatibility context.
+
+Prompt hashes are derived from normalized prompt text plus stable legacy metadata such as:
+
+- `sector_key`
+- `prompt_bucket`
+- `geo_scope`
+- `geo_name`
+- `persona_key`
+- `intent_stage`
+- `core_prompt_set_version`
+
+That keeps the import idempotent and auditable.
+
+## How to import legacy core_v1
+
+Run:
+
+```bash
+npm run seed:legacy-core-v1
+```
+
+Required environment variables:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+The seed is idempotent:
+
+- prompt-library rows are upserted by `prompt_hash`
+- prompt-set membership rows are upserted by `(prompt_set_id, prompt_library_id)`
 
 ## Local inspection helper
 
@@ -63,13 +122,4 @@ Use the local helper to print sample prompts without touching the product UI:
 npm run inspect:prompts
 ```
 
-You can also inspect one target type at a time:
-
-```bash
-node --no-warnings scripts/print-generated-prompts.mjs website
-node --no-warnings scripts/print-generated-prompts.mjs service
-node --no-warnings scripts/print-generated-prompts.mjs product
-node --no-warnings scripts/print-generated-prompts.mjs brand
-```
-
-The helper uses the same `lib/prompt-engine.ts` code path as the app, so its output should stay aligned with production prompt generation.
+The helper uses the same `lib/prompt-engine.ts` code path as the app, so its output stays aligned with production prompt generation.

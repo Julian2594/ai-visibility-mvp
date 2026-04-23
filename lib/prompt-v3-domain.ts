@@ -34,6 +34,7 @@ export type PromptSourceType = (typeof PROMPT_SOURCE_TYPES)[number];
 export const PROMPT_LIFECYCLE_STATUSES = [
   "draft",
   "approved",
+  "active",
   "retired",
   "archived",
 ] as const;

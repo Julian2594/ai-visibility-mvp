@@ -23,9 +23,12 @@ export type ProjectRecord = {
   target_type: TargetType;
   name: string;
   website_url: string | null;
+  sector_key?: string | null;
   category: string | null;
   market: string | null;
   country: string | null;
+  primary_location?: string | null;
+  service_areas?: string[] | null;
   description: string | null;
   aliases: string[];
   created_at?: string;

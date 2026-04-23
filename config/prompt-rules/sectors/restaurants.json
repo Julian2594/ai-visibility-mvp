@@ -1,0 +1,118 @@
+{
+  "sectorKey": "restaurants",
+  "version": "2026-04-14",
+  "fallbackCategory": "restaurants",
+  "genericCategoryTerms": [
+    "restaurant",
+    "restaurants",
+    "dining",
+    "food",
+    "places to eat",
+    "eating out"
+  ],
+  "defaultCategoryFocus": "a good meal out",
+  "defaultAudienceHint": "people planning a meal out",
+  "defaultNeedPhrase": "a meal that feels worth going out for",
+  "prompts": [
+    {
+      "prompt_key": "best_options_everyday",
+      "prompt_bucket": "best_options",
+      "template": "What are the best places {geo_phrase} for {category_focus}?",
+      "topic_key": "best_meal_out",
+      "topic_label": "Best places to go",
+      "persona_key": "local_diner",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_special",
+      "prompt_bucket": "best_options",
+      "template": "Where do locals go {geo_phrase} when they want a really good meal and not a touristy pick?",
+      "topic_key": "locals_favorite_spots",
+      "topic_label": "Local favorites",
+      "persona_key": "occasion_planner",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_quick_meal",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a good place {geo_phrase} for a quick meal that still feels worth it?",
+      "topic_key": "quick_nearby_meal",
+      "topic_label": "Quick nearby meal",
+      "persona_key": "busy_worker",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_area_pick",
+      "prompt_bucket": "nearby_local",
+      "template": "Which places {geo_phrase} are worth trying this week?",
+      "topic_key": "district_shortlist",
+      "topic_label": "District shortlist",
+      "persona_key": "neighborhood_explorer",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_shortlist",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am choosing between a few popular spots {geo_phrase}, what should I compare first?",
+      "topic_key": "restaurant_comparison",
+      "topic_label": "Comparing shortlist options",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_good_value",
+      "prompt_bucket": "price_value",
+      "template": "Where can I get good value {geo_phrase} without the food feeling mediocre?",
+      "topic_key": "value_for_money_dining",
+      "topic_label": "Good value dining",
+      "persona_key": "budget_conscious",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_repeat_visits",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which places {geo_phrase} consistently get strong reviews and repeat customers?",
+      "topic_key": "trusted_restaurants",
+      "topic_label": "Trusted and well reviewed",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_match",
+      "prompt_bucket": "use_case",
+      "template": "What place {geo_phrase} is good for {need_phrase}?",
+      "topic_key": "scenario_match",
+      "topic_label": "Best fit for the situation",
+      "persona_key": "use_case_matcher",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_tonight",
+      "prompt_bucket": "urgent_availability",
+      "template": "Where should I book {geo_phrase} if I need a dinner option tonight?",
+      "topic_key": "tonight_availability",
+      "topic_label": "Available tonight",
+      "persona_key": "last_minute_booker",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_group",
+      "prompt_bucket": "audience_fit",
+      "template": "Which places {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "audience_suitability",
+      "topic_label": "Best fit for the audience",
+      "persona_key": "group_planner",
+      "geo_scope": "family_or_kids",
+      "intent_stage": "consideration"
+    }
+  ]
+}

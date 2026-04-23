@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -96,4 +96,37 @@ test("invalid prompt role fails", () => {
 
 test("invalid prompt bucket fails", () => {
   assert.equal(validatePromptBucket("social_proof"), false);
+});
+
+test("versioned prompt templates and governance docs exist", () => {
+  const promptsRoot = path.join(process.cwd(), "prompts");
+  const customerSearchSimulationPath = path.join(
+    promptsRoot,
+    "generators",
+    "customer-search-simulation-v1.md",
+  );
+  const kpiEvaluatorPath = path.join(
+    promptsRoot,
+    "evaluators",
+    "kpi-evaluator-v1.md",
+  );
+  const promptsReadmePath = path.join(promptsRoot, "README.md");
+
+  assert.equal(existsSync(customerSearchSimulationPath), true);
+  assert.equal(existsSync(kpiEvaluatorPath), true);
+  assert.equal(existsSync(promptsReadmePath), true);
+
+  const customerSearchSimulationTemplate = readFileSync(
+    customerSearchSimulationPath,
+    "utf8",
+  );
+  const kpiEvaluatorTemplate = readFileSync(kpiEvaluatorPath, "utf8");
+  const promptsReadme = readFileSync(promptsReadmePath, "utf8");
+
+  assert.match(customerSearchSimulationTemplate, /{{number_of_prompts}}/);
+  assert.match(customerSearchSimulationTemplate, /customer search simulations/);
+  assert.match(kpiEvaluatorTemplate, /{{customer_search_prompt}}/);
+  assert.match(kpiEvaluatorTemplate, /KPI Evaluation Engine/);
+  assert.match(promptsReadme, /AI Visibility Score/);
+  assert.match(promptsReadme, /deterministic application code/);
 });

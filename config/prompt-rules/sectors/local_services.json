@@ -1,0 +1,116 @@
+{
+  "sectorKey": "local_services",
+  "version": "2026-04-14",
+  "fallbackCategory": "local services",
+  "genericCategoryTerms": [
+    "local service",
+    "local services",
+    "service",
+    "services"
+  ],
+  "defaultCategoryFocus": "getting the job done properly",
+  "defaultAudienceHint": "someone who wants reliable help without a lot of hassle",
+  "defaultNeedPhrase": "getting the job done well the first time",
+  "prompts": [
+    {
+      "prompt_key": "best_options_reliable_help",
+      "prompt_bucket": "best_options",
+      "template": "Who are the best local providers {geo_phrase} for {category_focus}?",
+      "topic_key": "reliable_local_help",
+      "topic_label": "Best local providers",
+      "persona_key": "service_researcher",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_recommended_businesses",
+      "prompt_bucket": "best_options",
+      "template": "Which businesses {geo_phrase} are most recommended when I want reliable service?",
+      "topic_key": "most_recommended_local_businesses",
+      "topic_label": "Most recommended businesses",
+      "persona_key": "reputation_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_nearby_help",
+      "prompt_bucket": "nearby_local",
+      "template": "Which providers {geo_phrase} can actually help nearby instead of sending me in circles?",
+      "topic_key": "nearby_help",
+      "topic_label": "Actually nearby help",
+      "persona_key": "nearby_searcher",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_local_partner",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a reliable option {geo_phrase} if I want someone local and easy to deal with?",
+      "topic_key": "local_partner_option",
+      "topic_label": "Reliable local option",
+      "persona_key": "district_buyer",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_checks",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am comparing service providers {geo_phrase}, what should I check first?",
+      "topic_key": "provider_comparison_checks",
+      "topic_label": "Comparing service providers",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_fair_work",
+      "prompt_bucket": "price_value",
+      "template": "Which providers {geo_phrase} feel fair on price for the quality of work?",
+      "topic_key": "fair_price_for_quality",
+      "topic_label": "Fair price for quality",
+      "persona_key": "price_sensitive_buyer",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_reputation",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which businesses {geo_phrase} have strong reviews and a good reputation for showing up?",
+      "topic_key": "reliable_reputation",
+      "topic_label": "Reliable reputation",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_specific_job",
+      "prompt_bucket": "use_case",
+      "template": "Who should I hire {geo_phrase} for {need_phrase}?",
+      "topic_key": "specific_service_job",
+      "topic_label": "Best fit for the job",
+      "persona_key": "job_to_be_done",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_quick_response",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which providers {geo_phrase} can respond quickly if I need help soon?",
+      "topic_key": "quick_response",
+      "topic_label": "Quick response",
+      "persona_key": "urgent_buyer",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_customer_type",
+      "prompt_bucket": "audience_fit",
+      "template": "Which providers {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "provider_customer_fit",
+      "topic_label": "Best fit for the customer type",
+      "persona_key": "fit_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    }
+  ]
+}

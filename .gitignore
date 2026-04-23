@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /out/
+/.build-check/
+/.build-verify*/
 
 # production
 /build

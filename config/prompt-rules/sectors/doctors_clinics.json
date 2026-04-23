@@ -1,0 +1,121 @@
+{
+  "sectorKey": "doctors_clinics",
+  "version": "2026-04-14",
+  "fallbackCategory": "doctors and clinics",
+  "genericCategoryTerms": [
+    "doctor",
+    "doctors",
+    "clinic",
+    "clinics",
+    "medical clinic",
+    "medical clinics",
+    "doctor and clinic",
+    "doctors and clinics",
+    "healthcare"
+  ],
+  "defaultCategoryFocus": "general medical care",
+  "defaultAudienceHint": "people who want a clinic that is clear and dependable",
+  "defaultNeedPhrase": "a non-emergency medical issue",
+  "prompts": [
+    {
+      "prompt_key": "best_options_general_care",
+      "prompt_bucket": "best_options",
+      "template": "Which clinics {geo_phrase} are best for {category_focus}?",
+      "topic_key": "best_general_care",
+      "topic_label": "Best clinics for general care",
+      "persona_key": "patient_researcher",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_private_experience",
+      "prompt_bucket": "best_options",
+      "template": "What are the most recommended private clinics {geo_phrase} if I want a smooth patient experience?",
+      "topic_key": "smooth_private_care",
+      "topic_label": "Smooth private clinic experience",
+      "persona_key": "private_care_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_same_week",
+      "prompt_bucket": "nearby_local",
+      "template": "Which clinics {geo_phrase} are convenient for same-week appointments?",
+      "topic_key": "same_week_appointments",
+      "topic_label": "Same-week local appointments",
+      "persona_key": "busy_patient",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_follow_up",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a reliable clinic {geo_phrase} for follow-up visits and repeat care?",
+      "topic_key": "repeat_care_convenience",
+      "topic_label": "Repeat care convenience",
+      "persona_key": "repeat_patient",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_factors",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am comparing clinics {geo_phrase}, what should I look at besides distance?",
+      "topic_key": "clinic_comparison_factors",
+      "topic_label": "Comparing clinics",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_dependable_care",
+      "prompt_bucket": "price_value",
+      "template": "Which clinics {geo_phrase} feel worth paying for when I want dependable care?",
+      "topic_key": "value_for_dependable_care",
+      "topic_label": "Value for dependable care",
+      "persona_key": "price_sensitive_patient",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_clear_communication",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which doctors or clinics {geo_phrase} are trusted for clear communication and consistent reviews?",
+      "topic_key": "trusted_clinic_communication",
+      "topic_label": "Trusted communication and reviews",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_specific_issue",
+      "prompt_bucket": "use_case",
+      "template": "Which clinic {geo_phrase} is good for {need_phrase}?",
+      "topic_key": "specific_medical_need",
+      "topic_label": "Best fit for the medical need",
+      "persona_key": "need_based_patient",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_soon",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which clinics {geo_phrase} can help quickly if I need an appointment soon?",
+      "topic_key": "quick_appointment_help",
+      "topic_label": "Quick appointment help",
+      "persona_key": "urgent_patient",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_patient_type",
+      "prompt_bucket": "audience_fit",
+      "template": "Which clinics {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "clinic_patient_fit",
+      "topic_label": "Best fit for the patient type",
+      "persona_key": "fit_checker",
+      "geo_scope": "family_or_kids",
+      "intent_stage": "consideration"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "sectorKey": "b2b_services",
+  "version": "2026-04-14",
+  "fallbackCategory": "B2B services",
+  "genericCategoryTerms": [
+    "b2b service",
+    "b2b services",
+    "business service",
+    "business services",
+    "service",
+    "services"
+  ],
+  "defaultCategoryFocus": "dependable business support",
+  "defaultAudienceHint": "a growing business that needs a responsive partner",
+  "defaultNeedPhrase": "a team that needs dependable support",
+  "prompts": [
+    {
+      "prompt_key": "best_options_dependable_support",
+      "prompt_bucket": "best_options",
+      "template": "Which providers {geo_phrase} are best for {category_focus}?",
+      "topic_key": "best_business_support",
+      "topic_label": "Best providers for business support",
+      "persona_key": "ops_lead",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_sme_partners",
+      "prompt_bucket": "best_options",
+      "template": "What are the strongest B2B service partners {geo_phrase} for SMEs that want dependable support?",
+      "topic_key": "trusted_sme_partners",
+      "topic_label": "Trusted SME partners",
+      "persona_key": "founder_buyer",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_responsive_partner",
+      "prompt_bucket": "nearby_local",
+      "template": "Which providers {geo_phrase} are responsive and easy for a business team to work with?",
+      "topic_key": "responsive_local_partner",
+      "topic_label": "Responsive local partner",
+      "persona_key": "ops_lead",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_regular_support",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a good local partner {geo_phrase} if I want regular support and quick replies?",
+      "topic_key": "local_support_partner",
+      "topic_label": "Local support partner",
+      "persona_key": "procurement_lead",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_shortlist",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am shortlisting B2B service providers {geo_phrase}, what should I compare besides cost?",
+      "topic_key": "b2b_shortlist_comparison",
+      "topic_label": "Comparing B2B providers",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_service_level",
+      "prompt_bucket": "price_value",
+      "template": "Which providers {geo_phrase} give good value for the level of service and support?",
+      "topic_key": "value_for_service_level",
+      "topic_label": "Value for service level",
+      "persona_key": "budget_owner",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_business_trust",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which B2B service firms {geo_phrase} are trusted by business customers and have solid reviews?",
+      "topic_key": "business_customer_trust",
+      "topic_label": "Trusted by business customers",
+      "persona_key": "trust_validator",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_specific_support_need",
+      "prompt_bucket": "use_case",
+      "template": "Which provider {geo_phrase} is a good fit for {need_phrase}?",
+      "topic_key": "specific_support_need",
+      "topic_label": "Best fit for the support need",
+      "persona_key": "need_based_buyer",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_quick_start",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which providers {geo_phrase} can start quickly or handle an urgent request?",
+      "topic_key": "quick_start_or_urgent_help",
+      "topic_label": "Quick start or urgent help",
+      "persona_key": "urgent_ops_lead",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_business_stage",
+      "prompt_bucket": "audience_fit",
+      "template": "Which providers {geo_phrase} are best for {audience_hint}?",
+      "topic_key": "business_stage_fit",
+      "topic_label": "Best fit for the business stage",
+      "persona_key": "fit_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    }
+  ]
+}

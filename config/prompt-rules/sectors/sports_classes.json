@@ -1,0 +1,118 @@
+{
+  "sectorKey": "sports_classes",
+  "version": "2026-04-14",
+  "fallbackCategory": "sports classes",
+  "genericCategoryTerms": [
+    "sports class",
+    "sports classes",
+    "fitness class",
+    "fitness classes",
+    "training",
+    "sports"
+  ],
+  "defaultCategoryFocus": "a good place to train",
+  "defaultAudienceHint": "beginners who want coaching that feels supportive",
+  "defaultNeedPhrase": "someone who wants to improve without burning out",
+  "prompts": [
+    {
+      "prompt_key": "best_options_training",
+      "prompt_bucket": "best_options",
+      "template": "What are the best classes {geo_phrase} for {category_focus}?",
+      "topic_key": "best_training_options",
+      "topic_label": "Best classes to consider",
+      "persona_key": "active_researcher",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_coaching_quality",
+      "prompt_bucket": "best_options",
+      "template": "Which programs {geo_phrase} are known for strong coaching and a good training atmosphere?",
+      "topic_key": "coaching_quality",
+      "topic_label": "Strong coaching quality",
+      "persona_key": "coach_quality_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_after_work",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a good class {geo_phrase} that is easy to get to after work or school?",
+      "topic_key": "after_work_convenience",
+      "topic_label": "After work or school convenience",
+      "persona_key": "busy_learner",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_regular_training",
+      "prompt_bucket": "nearby_local",
+      "template": "Which classes {geo_phrase} are worth considering for regular weekly training?",
+      "topic_key": "regular_training_shortlist",
+      "topic_label": "Regular training shortlist",
+      "persona_key": "routine_builder",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_factors",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am comparing sports classes {geo_phrase}, what matters most besides price?",
+      "topic_key": "class_comparison_factors",
+      "topic_label": "Comparing class options",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_weekly_commitment",
+      "prompt_bucket": "price_value",
+      "template": "Which classes {geo_phrase} give good value if I plan to keep going every week?",
+      "topic_key": "value_for_regular_classes",
+      "topic_label": "Value for regular classes",
+      "persona_key": "budget_conscious",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_consistent_coaching",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which sports programs {geo_phrase} are well-reviewed for coaching quality and consistency?",
+      "topic_key": "trusted_coaching_programs",
+      "topic_label": "Trusted coaching programs",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_specific_goal",
+      "prompt_bucket": "use_case",
+      "template": "What class {geo_phrase} is good for {need_phrase}?",
+      "topic_key": "specific_training_goal",
+      "topic_label": "Best fit for the training goal",
+      "persona_key": "goal_driven_learner",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_trials",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which classes {geo_phrase} have trials or openings starting soon?",
+      "topic_key": "trials_starting_soon",
+      "topic_label": "Trials or openings soon",
+      "persona_key": "ready_to_start",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_learning_style",
+      "prompt_bucket": "audience_fit",
+      "template": "Which classes {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "class_audience_fit",
+      "topic_label": "Best fit for the learner",
+      "persona_key": "fit_checker",
+      "geo_scope": "family_or_kids",
+      "intent_stage": "consideration"
+    }
+  ]
+}

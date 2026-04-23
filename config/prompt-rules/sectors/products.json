@@ -1,0 +1,116 @@
+{
+  "sectorKey": "products",
+  "version": "2026-04-14",
+  "fallbackCategory": "products",
+  "genericCategoryTerms": [
+    "product",
+    "products",
+    "item",
+    "items"
+  ],
+  "defaultCategoryFocus": "something dependable",
+  "defaultAudienceHint": "buyers who want something practical and worth paying for",
+  "defaultNeedPhrase": "day-to-day use without buyer's remorse",
+  "prompts": [
+    {
+      "prompt_key": "best_options_dependable_pick",
+      "prompt_bucket": "best_options",
+      "template": "What are the best options {geo_phrase} for {category_focus}?",
+      "topic_key": "best_product_options",
+      "topic_label": "Best product options",
+      "persona_key": "product_buyer",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_most_recommended",
+      "prompt_bucket": "best_options",
+      "template": "Which products {geo_phrase} are most recommended if I want something dependable?",
+      "topic_key": "most_recommended_products",
+      "topic_label": "Most recommended products",
+      "persona_key": "practical_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_convenient_find",
+      "prompt_bucket": "nearby_local",
+      "template": "Where can I find a good option {geo_phrase} without wasting time on weak choices?",
+      "topic_key": "convenient_local_find",
+      "topic_label": "Convenient local find",
+      "persona_key": "ready_to_buy",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_easy_purchase",
+      "prompt_bucket": "nearby_local",
+      "template": "Which products {geo_phrase} are easiest to buy from a convenient local seller?",
+      "topic_key": "easy_local_purchase",
+      "topic_label": "Easy local purchase",
+      "persona_key": "convenience_buyer",
+      "geo_scope": "district_area",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "alternatives_compare_specs",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am comparing products {geo_phrase}, what should I look at besides the headline specs?",
+      "topic_key": "product_comparison_factors",
+      "topic_label": "Comparing products",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_best_value",
+      "prompt_bucket": "price_value",
+      "template": "Which products {geo_phrase} give the best value for the money?",
+      "topic_key": "best_value_products",
+      "topic_label": "Best value products",
+      "persona_key": "budget_conscious",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_buyer_trust",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which products {geo_phrase} are consistently well-reviewed and trusted by buyers?",
+      "topic_key": "trusted_by_buyers",
+      "topic_label": "Trusted by buyers",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_daily_need",
+      "prompt_bucket": "use_case",
+      "template": "What should I buy {geo_phrase} if I need {need_phrase}?",
+      "topic_key": "product_for_specific_need",
+      "topic_label": "Best fit for the need",
+      "persona_key": "need_based_buyer",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_quick_buy",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which products {geo_phrase} are easy to get quickly if I need one soon?",
+      "topic_key": "quick_purchase",
+      "topic_label": "Quick purchase options",
+      "persona_key": "urgent_buyer",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_buyer_type",
+      "prompt_bucket": "audience_fit",
+      "template": "Which products {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "buyer_type_fit",
+      "topic_label": "Best fit for the buyer type",
+      "persona_key": "fit_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    }
+  ]
+}

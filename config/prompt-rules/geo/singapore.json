@@ -1,0 +1,40 @@
+{
+  "geoKey": "singapore",
+  "version": "2026-04-14",
+  "defaultCountry": "Singapore",
+  "defaultMarket": "Singapore SMEs",
+  "scopes": [
+    {
+      "key": "singapore_generic",
+      "label": "Singapore-wide",
+      "phraseTemplate": "in {country}"
+    },
+    {
+      "key": "near_me",
+      "label": "Near me",
+      "phraseTemplate": "near {primary_location}",
+      "fallbackTemplate": "in {country}"
+    },
+    {
+      "key": "district_area",
+      "label": "District area",
+      "phraseTemplate": "around {service_area}",
+      "fallbackTemplate": "in {country}"
+    },
+    {
+      "key": "family_or_kids",
+      "label": "Family or kids",
+      "phraseTemplate": "in {country}"
+    },
+    {
+      "key": "price_sensitive",
+      "label": "Price sensitive",
+      "phraseTemplate": "in {country}"
+    },
+    {
+      "key": "urgent_or_immediate",
+      "label": "Urgent or immediate",
+      "phraseTemplate": "in {country}"
+    }
+  ]
+}

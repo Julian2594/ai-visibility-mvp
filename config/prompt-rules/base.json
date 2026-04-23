@@ -1,51 +1,63 @@
 {
-  "version": "v1",
-  "promptCount": 8,
+  "version": "sme-geo-v2",
+  "promptCount": 10,
+  "fallbackSectorKey": "local_services",
+  "geoRuleFile": "geo/singapore.json",
   "globalRules": [
-    "Do not mention the target name, aliases, brand name, or website in the prompt.",
-    "Write prompts as natural questions a real ChatGPT user would ask.",
-    "Test organic discovery intent, not navigational or branded intent.",
-    "Prefer recommendation, comparison, and buying-intent style questions.",
-    "Keep prompts in plain English and under 22 words when possible."
+    "Keep hidden prompts server-side only and do not expose them in the normal UI.",
+    "Write each prompt as a natural customer question that could be typed into ChatGPT.",
+    "Do not mention the target brand name, business name, aliases, website, or domain.",
+    "Keep prompts focused on non-branded discovery, comparison, local intent, and buying intent.",
+    "Source prompt wording from JSON rule files instead of hard-coded React strings."
   ],
   "buckets": [
     {
-      "key": "best_of",
+      "key": "best_options",
       "count": 2,
-      "templates": [
-        "What are the best {category} options for {audience}?",
-        "What are the top {category} solutions in {market}?"
-      ]
+      "label": "Best overall options",
+      "description": "Broad shortlist questions about the strongest options."
     },
     {
-      "key": "alternatives",
+      "key": "nearby_local",
       "count": 2,
-      "templates": [
-        "What are good alternatives in the {category} space?",
-        "Which {category} tools or brands should I compare before choosing?"
-      ]
+      "label": "Nearby and local options",
+      "description": "Location-aware questions for near-me and district searches."
+    },
+    {
+      "key": "alternatives_compare",
+      "count": 1,
+      "label": "Alternatives to compare",
+      "description": "Comparison-led questions for building a shortlist."
+    },
+    {
+      "key": "price_value",
+      "count": 1,
+      "label": "Best value",
+      "description": "Questions about value, affordability, and sensible tradeoffs."
+    },
+    {
+      "key": "trust_reviews",
+      "count": 1,
+      "label": "Trusted and well reviewed",
+      "description": "Questions about credibility, reputation, and repeat trust."
     },
     {
       "key": "use_case",
-      "count": 2,
-      "templates": [
-        "What should I use for {use_case}?",
-        "What is a good {category} option for {audience} that needs {use_case}?"
-      ]
+      "count": 1,
+      "label": "Specific situations",
+      "description": "Questions tied to a concrete job, need, or scenario."
     },
     {
-      "key": "geo",
+      "key": "urgent_availability",
       "count": 1,
-      "templates": [
-        "What are the best {category} options in {country}?"
-      ]
+      "label": "Urgent or available soon",
+      "description": "Questions that test speed, responsiveness, or near-term availability."
     },
     {
-      "key": "buyer_intent",
+      "key": "audience_fit",
       "count": 1,
-      "templates": [
-        "How do I choose the right {category} option before buying?"
-      ]
+      "label": "Best fit for the audience",
+      "description": "Questions about suitability for a specific customer type."
     }
   ]
 }

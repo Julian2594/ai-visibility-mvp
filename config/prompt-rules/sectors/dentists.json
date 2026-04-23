@@ -1,0 +1,117 @@
+{
+  "sectorKey": "dentists",
+  "version": "2026-04-14",
+  "fallbackCategory": "dentists",
+  "genericCategoryTerms": [
+    "dentist",
+    "dentists",
+    "dental clinic",
+    "dental clinics",
+    "dental care"
+  ],
+  "defaultCategoryFocus": "routine dental care",
+  "defaultAudienceHint": "someone who wants clear explanations and steady care",
+  "defaultNeedPhrase": "routine dental care",
+  "prompts": [
+    {
+      "prompt_key": "best_options_clinics",
+      "prompt_bucket": "best_options",
+      "template": "Which dental clinics {geo_phrase} are best for {category_focus}?",
+      "topic_key": "best_dental_clinics",
+      "topic_label": "Best dental clinics",
+      "persona_key": "patient_researcher",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "best_options_gentle_care",
+      "prompt_bucket": "best_options",
+      "template": "Which dentists {geo_phrase} are known for being gentle, clear, and not pushy?",
+      "topic_key": "gentle_clear_care",
+      "topic_label": "Gentle and clear care",
+      "persona_key": "cautious_patient",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "nearby_local_quick_visit",
+      "prompt_bucket": "nearby_local",
+      "template": "What is a good clinic {geo_phrase} for a quick appointment?",
+      "topic_key": "quick_local_visit",
+      "topic_label": "Quick nearby appointment",
+      "persona_key": "busy_patient",
+      "geo_scope": "near_me",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "nearby_local_follow_up",
+      "prompt_bucket": "nearby_local",
+      "template": "Which clinics {geo_phrase} are convenient for regular follow-up visits?",
+      "topic_key": "follow_up_convenience",
+      "topic_label": "Convenient for repeat visits",
+      "persona_key": "repeat_patient",
+      "geo_scope": "district_area",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "alternatives_compare_signals",
+      "prompt_bucket": "alternatives_compare",
+      "template": "If I am comparing dentists {geo_phrase}, what matters most besides price?",
+      "topic_key": "dental_shortlist_comparison",
+      "topic_label": "Comparing dentists",
+      "persona_key": "comparison_shopper",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "price_value_fair_care",
+      "prompt_bucket": "price_value",
+      "template": "Which clinics {geo_phrase} feel fair on price for the quality of care?",
+      "topic_key": "fair_pricing_for_care",
+      "topic_label": "Fair pricing",
+      "persona_key": "price_sensitive_patient",
+      "geo_scope": "price_sensitive",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "trust_reviews_reliable",
+      "prompt_bucket": "trust_reviews",
+      "template": "Which dentists {geo_phrase} are consistently well-reviewed for reliability and patient experience?",
+      "topic_key": "trusted_dentists",
+      "topic_label": "Trusted patient experience",
+      "persona_key": "review_checker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "consideration"
+    },
+    {
+      "prompt_key": "use_case_specific_need",
+      "prompt_bucket": "use_case",
+      "template": "Who should I see {geo_phrase} if I need help with {need_phrase}?",
+      "topic_key": "specific_dental_need",
+      "topic_label": "Best fit for the treatment need",
+      "persona_key": "treatment_seeker",
+      "geo_scope": "singapore_generic",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "urgent_availability_fast_help",
+      "prompt_bucket": "urgent_availability",
+      "template": "Which dentists {geo_phrase} can help quickly if something feels urgent?",
+      "topic_key": "urgent_dental_help",
+      "topic_label": "Urgent help",
+      "persona_key": "urgent_patient",
+      "geo_scope": "urgent_or_immediate",
+      "intent_stage": "decision"
+    },
+    {
+      "prompt_key": "audience_fit_patient_match",
+      "prompt_bucket": "audience_fit",
+      "template": "Which dentists {geo_phrase} are a good fit for {audience_hint}?",
+      "topic_key": "patient_fit",
+      "topic_label": "Best fit for the patient",
+      "persona_key": "fit_checker",
+      "geo_scope": "family_or_kids",
+      "intent_stage": "consideration"
+    }
+  ]
+}
