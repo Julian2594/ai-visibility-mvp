@@ -4,6 +4,13 @@ import {
   type AnalysisRunSummary,
 } from "@/lib/analysis-results";
 import {
+  getSupportingPromptExecutionConfig,
+  summarizeSupportingPromptExecution,
+  type SupportingPromptExecutionConfig,
+  type SupportingPromptExecutionConfigOverrides,
+  type SupportingPromptExecutionSummary,
+} from "@/lib/analysis-config";
+import {
   createPromptRunResultsStore,
   resolvePromptRunLineage,
 } from "@/lib/prompt-run-results";
@@ -154,12 +161,19 @@ type RunAnalysisForProjectOptions = {
   project: ProjectRecord;
   competitors: CompetitorRecord[];
   prompts?: GeneratedPrompt[];
+  promptExecutionConfig?: SupportingPromptExecutionConfigOverrides;
   mode?: AnalysisMode;
   dependencies?: AnalysisEngineDependencies;
 };
 
 type ResolvedAnalysisPrompt = GeneratedPrompt &
   ReturnType<typeof resolvePromptRunLineage>;
+
+type ResolvedPromptPlan = {
+  prompts: ResolvedAnalysisPrompt[];
+  ruleVersion: string;
+  supportingPromptExecution: SupportingPromptExecutionSummary;
+};
 
 const ANALYSIS_OUTPUT_SCHEMA = {
   type: "object",
@@ -669,6 +683,7 @@ function buildAnalysisModelParams(mode: AnalysisMode) {
 function buildRuleManifest(
   prompts: ResolvedAnalysisPrompt[],
   ruleVersion: string,
+  supportingPromptExecution: SupportingPromptExecutionSummary,
 ) {
   const promptSets = Array.from(
     new Map(
@@ -690,6 +705,17 @@ function buildRuleManifest(
       ]),
     ).values(),
   );
+  const promptCountsByRole = prompts.reduce(
+    (counts, prompt) => {
+      counts[prompt.prompt_role] += 1;
+      return counts;
+    },
+    {
+      core: 0,
+      diagnostic: 0,
+      exploratory: 0,
+    } satisfies Record<PromptRole, number>,
+  );
 
   return {
     rule_version: ruleVersion,
@@ -697,17 +723,30 @@ function buildRuleManifest(
     kpi_schema_version: KPI_SCHEMA_VERSION,
     scoring_version: SCORING_VERSION,
     prompt_count: prompts.length,
+    prompt_counts_by_role: promptCountsByRole,
     prompt_sets: promptSets,
+    supporting_prompt_execution: supportingPromptExecution,
   } satisfies Record<string, unknown>;
 }
 
-function readPromptLibraryPromptKey(prompt: FrozenRunPrompt) {
+function readPromptLibraryMetadataText(
+  prompt: FrozenRunPrompt,
+  field: string,
+) {
   if (!isObject(prompt.metadata)) {
     return null;
   }
 
-  const promptKey = normalizeText(prompt.metadata.prompt_key);
-  return promptKey.length ? promptKey : null;
+  const value = normalizeText(prompt.metadata[field]);
+  return value.length ? value : null;
+}
+
+function readPromptLibraryPromptKey(prompt: FrozenRunPrompt) {
+  return readPromptLibraryMetadataText(prompt, "prompt_key");
+}
+
+function readPromptLibraryPromptCandidateId(prompt: FrozenRunPrompt) {
+  return readPromptLibraryMetadataText(prompt, "prompt_candidate_id");
 }
 
 function assertPromptMatchesActiveCorePrompt(
@@ -759,7 +798,7 @@ function overlayActiveCorePromptLineage(
   } satisfies GeneratedPrompt;
 }
 
-async function loadCompatibilityCorePrompts(
+async function loadCompatibilityCorePromptPlan(
   project: ProjectRecord,
   promptStorage: PromptStorageClient,
 ) {
@@ -807,27 +846,173 @@ async function loadCompatibilityCorePrompts(
     activePromptsByKey.set(promptKey, activePrompt);
   }
 
-  return generatedPrompts.map((generatedPrompt) => {
-    const activePrompt = activePromptsByKey.get(generatedPrompt.prompt_key);
+  return {
+    prompts: generatedPrompts.map((generatedPrompt) => {
+      const activePrompt = activePromptsByKey.get(generatedPrompt.prompt_key);
 
-    if (!activePrompt) {
-      throw new Error(
-        `Active core_v1 prompt set is missing prompt ${generatedPrompt.prompt_key}.`,
-      );
-    }
+      if (!activePrompt) {
+        throw new Error(
+          `Active core_v1 prompt set is missing prompt ${generatedPrompt.prompt_key}.`,
+        );
+      }
 
-    return overlayActiveCorePromptLineage(generatedPrompt, activePrompt);
-  });
+      return overlayActiveCorePromptLineage(generatedPrompt, activePrompt);
+    }),
+    ruleVersion: promptRules.rule_version,
+    sectorKey: promptRules.sectorKey,
+  };
+}
+
+function buildSupportingPromptKey(prompt: FrozenRunPrompt) {
+  const metadataPromptKey = readPromptLibraryPromptKey(prompt);
+  const stableIdentity = prompt.prompt_set_item_id || prompt.id;
+
+  return metadataPromptKey
+    ? `${prompt.prompt_role}:${metadataPromptKey}:${stableIdentity}`
+    : `${prompt.prompt_role}:${prompt.prompt_set_version}:${stableIdentity}`;
+}
+
+function buildSupportingGeneratedPrompt(
+  prompt: FrozenRunPrompt,
+  ruleVersion: string,
+): GeneratedPrompt {
+  if (!prompt.prompt_bucket) {
+    throw new Error(
+      `Prompt ${prompt.id} cannot be executed in the ${prompt.prompt_role} set because prompt_bucket is missing.`,
+    );
+  }
+
+  const topicKey =
+    readPromptLibraryMetadataText(prompt, "topic_key") ??
+    prompt.prompt_bucket ??
+    prompt.prompt_role;
+  const topicLabel =
+    readPromptLibraryMetadataText(prompt, "topic_label") ?? topicKey;
+
+  return {
+    prompt_key: buildSupportingPromptKey(prompt),
+    prompt_bucket: prompt.prompt_bucket,
+    prompt_text: prompt.prompt_text,
+    topic_key: topicKey,
+    topic_label: topicLabel,
+    persona_key: prompt.persona_key ?? `supporting_${prompt.prompt_role}`,
+    geo_scope: prompt.geo_scope ?? "global",
+    intent_stage: prompt.intent_stage ?? "supporting",
+    rule_version: ruleVersion,
+    prompt_set_key: prompt.prompt_set_key,
+    prompt_set_version: prompt.prompt_set_version,
+    prompt_role: prompt.prompt_role,
+    prompt_origin: prompt.source_type,
+    counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+    prompt_library_id: prompt.id,
+    prompt_candidate_id: readPromptLibraryPromptCandidateId(prompt),
+    prompt_set_id: prompt.prompt_set_id,
+    prompt_set_item_id: prompt.prompt_set_item_id,
+  } satisfies GeneratedPrompt;
+}
+
+async function loadSupportingPromptsForRun({
+  promptStorage,
+  project,
+  sectorKey,
+  ruleVersion,
+  promptExecutionConfig,
+}: {
+  promptStorage: PromptStorageClient;
+  project: ProjectRecord;
+  sectorKey: string;
+  ruleVersion: string;
+  promptExecutionConfig: SupportingPromptExecutionConfig;
+}) {
+  const promptSetManager = createPromptSetManager(promptStorage);
+  const targeting = {
+    sector_key: sectorKey,
+    target_type: project.target_type,
+  };
+  const diagnosticPrompts = promptExecutionConfig.diagnostic.enabled
+    ? (
+        await promptSetManager.getDiagnosticPromptsForRun({
+          targeting,
+          set_versions: {
+            diagnostic: promptExecutionConfig.diagnostic.setVersion,
+          },
+        })
+      )
+        .slice(0, promptExecutionConfig.diagnostic.maxPrompts)
+        .map((prompt) => buildSupportingGeneratedPrompt(prompt, ruleVersion))
+    : [];
+  const exploratoryPrompts = promptExecutionConfig.exploratory.enabled
+    ? (
+        await promptSetManager.getExploratoryPromptsForRun({
+          targeting,
+          set_versions: {
+            exploratory: promptExecutionConfig.exploratory.setVersion,
+          },
+        })
+      )
+        .slice(0, promptExecutionConfig.exploratory.maxPrompts)
+        .map((prompt) => buildSupportingGeneratedPrompt(prompt, ruleVersion))
+    : [];
+
+  return {
+    diagnosticPrompts,
+    exploratoryPrompts,
+  };
+}
+
+function resolveRunRuleVersion(prompts: GeneratedPrompt[]) {
+  const corePrompts = prompts.filter(
+    (prompt) =>
+      (prompt.prompt_role ?? prompt.prompt_set_key ?? "core") === "core",
+  );
+
+  if (!corePrompts.length) {
+    throw new Error("At least one core prompt is required for analysis.");
+  }
+
+  const ruleVersion = corePrompts[0]?.rule_version;
+
+  if (!ruleVersion) {
+    throw new Error("Core prompts must include a rule_version.");
+  }
+
+  if (corePrompts.some((prompt) => prompt.rule_version !== ruleVersion)) {
+    throw new Error("All core prompts in a run must share the same rule_version.");
+  }
+
+  return ruleVersion;
 }
 
 async function resolvePrompts(
   project: ProjectRecord,
   promptStorage: PromptStorageClient,
   prompts?: GeneratedPrompt[],
+  promptExecutionConfigOverrides: SupportingPromptExecutionConfigOverrides = {},
 ) {
+  const promptExecutionConfig = getSupportingPromptExecutionConfig(
+    promptExecutionConfigOverrides,
+  );
   const promptsToAnalyze = prompts?.length
     ? prompts.map((prompt) => ({ ...prompt }))
-    : await loadCompatibilityCorePrompts(project, promptStorage);
+    : await (async () => {
+        const corePromptPlan = await loadCompatibilityCorePromptPlan(
+          project,
+          promptStorage,
+        );
+        const supportingPrompts = await loadSupportingPromptsForRun({
+          promptStorage,
+          project,
+          sectorKey: corePromptPlan.sectorKey,
+          ruleVersion: corePromptPlan.ruleVersion,
+          promptExecutionConfig,
+        });
+
+        return [
+          ...corePromptPlan.prompts,
+          ...supportingPrompts.diagnosticPrompts,
+          ...supportingPrompts.exploratoryPrompts,
+        ];
+      })();
 
   const resolvedPrompts = promptsToAnalyze.map(
     (prompt) =>
@@ -841,20 +1026,23 @@ async function resolvePrompts(
     throw new Error("At least one generated prompt is required for analysis.");
   }
 
-  const ruleVersion = resolvedPrompts[0]?.rule_version;
-
-  if (!ruleVersion) {
-    throw new Error("Generated prompts must include a rule_version.");
-  }
-
-  if (resolvedPrompts.some((prompt) => prompt.rule_version !== ruleVersion)) {
-    throw new Error("All prompts in a run must share the same rule_version.");
-  }
+  const ruleVersion = resolveRunRuleVersion(promptsToAnalyze);
 
   return {
     prompts: resolvedPrompts,
     ruleVersion,
-  };
+    supportingPromptExecution: summarizeSupportingPromptExecution(
+      promptExecutionConfig,
+      {
+        diagnosticPromptCount: resolvedPrompts.filter(
+          (prompt) => prompt.prompt_role === "diagnostic",
+        ).length,
+        exploratoryPromptCount: resolvedPrompts.filter(
+          (prompt) => prompt.prompt_role === "exploratory",
+        ).length,
+      },
+    ),
+  } satisfies ResolvedPromptPlan;
 }
 
 async function updateAnalysisItem(
@@ -1046,6 +1234,7 @@ function buildFailedScoringInput(
 function buildV3ScoreBreakdown(
   scoringResult: ReturnType<typeof scorePromptResults>,
   items: AnalysisItemResult[],
+  supportingPromptExecution: SupportingPromptExecutionSummary,
 ) {
   return {
     scoring_version: scoringResult.scoring_version,
@@ -1065,6 +1254,26 @@ function buildV3ScoreBreakdown(
         prompt_role: item.prompt_role,
         error_message: item.error_message,
       })),
+    supporting_prompt_execution: {
+      ...supportingPromptExecution,
+      section_support: {
+        search_intent_breakdown: {
+          supporting_prompt_count: supportingPromptExecution.diagnostic_prompt_count,
+        },
+        competitor_comparison: {
+          supporting_prompt_count: supportingPromptExecution.diagnostic_prompt_count,
+        },
+        recommendation_quality: {
+          supporting_prompt_count: supportingPromptExecution.diagnostic_prompt_count,
+        },
+        citation_evidence_strength: {
+          supporting_prompt_count: supportingPromptExecution.diagnostic_prompt_count,
+        },
+        growth_opportunities: {
+          supporting_prompt_count: supportingPromptExecution.supporting_prompt_count,
+        },
+      },
+    },
     score_scope: "core_only",
   } satisfies Record<string, unknown>;
 }
@@ -1188,6 +1397,7 @@ export async function runAnalysisForProject({
   project,
   competitors,
   prompts,
+  promptExecutionConfig = {},
   mode = DEFAULT_ANALYSIS_MODE,
   dependencies = {},
 }: RunAnalysisForProjectOptions): Promise<AnalysisRunResult> {
@@ -1195,10 +1405,15 @@ export async function runAnalysisForProject({
   const evaluateKpiFactsImpl =
     dependencies.evaluateKpiFacts ?? evaluateKpiFacts;
   const now = dependencies.now ?? (() => new Date().toISOString());
-  const { prompts: promptsToAnalyze, ruleVersion } = await resolvePrompts(
+  const {
+    prompts: promptsToAnalyze,
+    ruleVersion,
+    supportingPromptExecution,
+  } = await resolvePrompts(
     project,
     promptStorage,
     prompts,
+    promptExecutionConfig,
   );
   const projectSnapshot = buildProjectSnapshot(project, competitors);
   const promptRunResults = createPromptRunResultsStore(supabase);
@@ -1221,7 +1436,11 @@ export async function runAnalysisForProject({
         rule_version: ruleVersion,
         kpi_schema_version: KPI_SCHEMA_VERSION,
         project_snapshot: projectSnapshot,
-        rule_manifest_json: buildRuleManifest(promptsToAnalyze, ruleVersion),
+        rule_manifest_json: buildRuleManifest(
+          promptsToAnalyze,
+          ruleVersion,
+          supportingPromptExecution,
+        ),
       })
       .select("id")
       .single();
@@ -1447,7 +1666,12 @@ export async function runAnalysisForProject({
     const summary = buildRunSummary(itemResults, mode, ruleVersion);
     const summaryJson = {
       ...summary,
-      v3_score_breakdown: buildV3ScoreBreakdown(scoringResult, itemResults),
+      supporting_prompt_execution: supportingPromptExecution,
+      v3_score_breakdown: buildV3ScoreBreakdown(
+        scoringResult,
+        itemResults,
+        supportingPromptExecution,
+      ),
     };
     const runStatus = resolveRunStatus(itemResults);
 

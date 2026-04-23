@@ -6,7 +6,9 @@ import {
   KPI_SCHEMA_VERSION,
   type KpiEvaluationResult,
 } from "../lib/kpi-evaluation-engine.ts";
+import { createPromptLibrary } from "../lib/prompt-library.ts";
 import { prepareLegacyCoreV1ImportPlan } from "../lib/prompt-rule-loader.ts";
+import { createPromptSetManager } from "../lib/prompt-set-manager.ts";
 import { SCORING_VERSION } from "../lib/scoring-engine.ts";
 import {
   runAnalysisForProject,
@@ -36,7 +38,7 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
   private readonly state: MockDatabaseState;
   private readonly tableName: TableName;
   private readonly generateId: () => string;
-  private operation: "select" | "insert" | "update" = "select";
+  private operation: "select" | "insert" | "update" | "upsert" = "select";
   private filters: Array<
     | { kind: "eq"; column: string; value: unknown }
     | { kind: "in"; column: string; values: unknown[] }
@@ -49,6 +51,7 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
     | null = null;
   private selectedColumns = "*";
   private payload: MockRow[] | MockRow | null = null;
+  private onConflict: string[] = [];
   private expectsSingle = false;
   private allowsNullSingle = false;
 
@@ -94,6 +97,13 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
   update(payload: MockRow) {
     this.operation = "update";
     this.payload = payload;
+    return this;
+  }
+
+  upsert(payload: MockRow | MockRow[], options?: { onConflict?: string }) {
+    this.operation = "upsert";
+    this.payload = payload;
+    this.onConflict = options?.onConflict?.split(",").map((value) => value.trim()) ?? [];
     return this;
   }
 
@@ -196,6 +206,16 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
     return row;
   }
 
+  private normalizePayloadRows() {
+    const rows = Array.isArray(this.payload)
+      ? this.payload
+      : this.payload
+        ? [this.payload]
+        : [];
+
+    return rows.map((row) => this.ensureTimestamps({ ...row }));
+  }
+
   private projectSingleOrMany(rows: MockRow[]) {
     if (!this.expectsSingle) {
       return rows;
@@ -220,18 +240,16 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
   }
 
   private executeInsert() {
-    const rows = (Array.isArray(this.payload) ? this.payload : [this.payload ?? {}]).map(
-      (row) => {
-        const nextRow = this.ensureTimestamps({ ...row });
+    const rows = this.normalizePayloadRows().map((row) => {
+      const nextRow = { ...row };
 
-        if (!nextRow.id) {
-          nextRow.id = this.generateId();
-        }
+      if (!nextRow.id) {
+        nextRow.id = this.generateId();
+      }
 
-        this.state[this.tableName].push(nextRow);
-        return nextRow;
-      },
-    );
+      this.state[this.tableName].push(nextRow);
+      return nextRow;
+    });
 
     return {
       data: this.projectSingleOrMany(this.applyProjection(rows)),
@@ -261,12 +279,51 @@ class MockSupabaseQueryBuilder implements PromiseLike<QueryResult> {
     } satisfies QueryResult;
   }
 
+  private executeUpsert() {
+    const rows = this.normalizePayloadRows();
+    const upsertedRows: MockRow[] = [];
+
+    for (const row of rows) {
+      const existingIndex = this.state[this.tableName].findIndex((candidate) =>
+        this.onConflict.every((column) => candidate[column] === row[column]),
+      );
+
+      if (existingIndex === -1) {
+        const nextRow = { ...row };
+
+        if (!nextRow.id) {
+          nextRow.id = this.generateId();
+        }
+
+        this.state[this.tableName].push(nextRow);
+        upsertedRows.push(nextRow);
+        continue;
+      }
+
+      const existingRow = this.state[this.tableName][existingIndex];
+      const nextRow = this.ensureTimestamps({
+        ...existingRow,
+        ...row,
+      });
+
+      this.state[this.tableName][existingIndex] = nextRow;
+      upsertedRows.push(nextRow);
+    }
+
+    return {
+      data: this.projectSingleOrMany(this.applyProjection(upsertedRows)),
+      error: null,
+    } satisfies QueryResult;
+  }
+
   private async execute() {
     switch (this.operation) {
       case "insert":
         return this.executeInsert();
       case "update":
         return this.executeUpdate();
+      case "upsert":
+        return this.executeUpsert();
       default:
         return this.executeSelect();
     }
@@ -559,7 +616,21 @@ function createGeneratedPrompt(
 }
 
 async function runWithMockState(options: {
+  state?: MockDatabaseState;
   prompts?: GeneratedPrompt[];
+  promptExecutionConfig?: {
+    diagnostic?: {
+      enabled?: boolean;
+      setVersion?: `diagnostic_v${number}`;
+      maxPrompts?: number;
+    };
+    exploratory?: {
+      enabled?: boolean;
+      setVersion?: `exploratory_v${number}`;
+      maxPrompts?: number;
+    };
+    synchronousLatencyWarningPromptCount?: number;
+  };
   analyzePrompt?: (
     project: ProjectRecord,
     competitors: CompetitorRecord[],
@@ -569,7 +640,7 @@ async function runWithMockState(options: {
     input: Record<string, unknown>,
   ) => Promise<KpiEvaluationResult>;
 } = {}) {
-  const { state } = createLegacyCoreV1State();
+  const state = options.state ?? createLegacyCoreV1State().state;
   const supabase = createMockSupabase(state);
   const project = createProject();
   const competitors = createCompetitors();
@@ -590,6 +661,7 @@ async function runWithMockState(options: {
     project,
     competitors,
     prompts: options.prompts,
+    promptExecutionConfig: options.promptExecutionConfig,
     dependencies: {
       analyzePrompt,
       evaluateKpiFacts,
@@ -600,6 +672,48 @@ async function runWithMockState(options: {
   return {
     state,
     run,
+  };
+}
+
+async function seedSupportingPromptSet(
+  state: MockDatabaseState,
+  options: {
+    setKey: "diagnostic" | "exploratory";
+    promptHash: string;
+    promptText: string;
+    promptBucket: GeneratedPrompt["prompt_bucket"];
+  },
+) {
+  const supabase = createMockSupabase(state);
+  const promptLibrary = createPromptLibrary(supabase as never);
+  const promptSetManager = createPromptSetManager(supabase as never);
+  const prompt = await promptLibrary.createApprovedPrompt({
+    prompt_text: options.promptText,
+    prompt_hash: options.promptHash,
+    sector_key: "local_services",
+    target_type: "service",
+    geo_name: "singapore",
+    prompt_bucket: options.promptBucket,
+    source_type: "manual_seed",
+  });
+  const promptSet = await promptSetManager.createPromptSet({
+    set_key: options.setKey,
+    set_version: `${options.setKey}_v1`,
+    name: `${options.setKey} v1`,
+    status: "active",
+  });
+
+  await promptSetManager.addPromptSetItems(promptSet.id, [
+    {
+      prompt_library_id: prompt.id,
+      counts_toward_visibility_score: false,
+      sort_order: 1,
+    },
+  ]);
+
+  return {
+    prompt,
+    promptSet,
   };
 }
 
@@ -727,6 +841,211 @@ test("AI Visibility Score ignores non-core prompts", async () => {
     ((coreOnlyV3.ai_visibility_score ?? {}) as Record<string, unknown>).score,
     ((supportingV3.ai_visibility_score ?? {}) as Record<string, unknown>).score,
   );
+});
+
+test("diagnostic prompts execute behind the internal flag", async () => {
+  const { state } = createLegacyCoreV1State();
+
+  await seedSupportingPromptSet(state, {
+    setKey: "diagnostic",
+    promptHash: "diagnostic-hash-1",
+    promptText:
+      "What warning signs should buyers watch for before choosing customer analytics software?",
+    promptBucket: "comparison",
+  });
+
+  const { state: runState, run } = await runWithMockState({
+    state,
+    promptExecutionConfig: {
+      diagnostic: {
+        enabled: true,
+        setVersion: "diagnostic_v1",
+        maxPrompts: 1,
+      },
+    },
+    evaluateKpiFacts: async (input) => {
+      const promptText = String(input.customer_search_prompt ?? "");
+
+      if (promptText.includes("warning signs")) {
+        return createKpiSuccess({ prompt_key: "diagnostic-warning-signs" }, {
+          target_mentioned: false,
+          target_rank_position: null,
+          target_mention_type: "not_mentioned",
+          recommendation_strength: "none",
+          target_sentiment: "mixed",
+          confidence_score: 0.7,
+          owned_citation_count: 0,
+          third_party_citation_count: 1,
+          citation_count: 1,
+          source_urls: ["https://example.com/diagnostic-warning-signs"],
+        });
+      }
+
+      return createKpiSuccess({ prompt_key: promptText });
+    },
+  });
+
+  assert.equal(run.status, "completed");
+  assert.equal(runState.analysis_items.length, 11);
+
+  const diagnosticItem = runState.analysis_items.find(
+    (item) => item.prompt_set_key === "diagnostic",
+  ) ?? {};
+  const diagnosticPromptRunResult = runState.prompt_run_results.find(
+    (item) => item.prompt_set_key === "diagnostic",
+  ) ?? {};
+  const runRow = runState.analysis_runs[0] ?? {};
+  const ruleManifest = (runRow.rule_manifest_json ?? {}) as Record<string, unknown>;
+  const manifestSupporting = (ruleManifest.supporting_prompt_execution ??
+    {}) as Record<string, unknown>;
+  const summaryJson = (runRow.summary_json ?? {}) as Record<string, unknown>;
+  const summarySupporting = (summaryJson.supporting_prompt_execution ??
+    {}) as Record<string, unknown>;
+  const v3ScoreBreakdown = (summaryJson.v3_score_breakdown ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const v3Supporting = (v3ScoreBreakdown.supporting_prompt_execution ??
+    {}) as Record<string, unknown>;
+
+  assert.equal(diagnosticItem.prompt_set_version, "diagnostic_v1");
+  assert.equal(diagnosticItem.prompt_origin, "manual_seed");
+  assert.equal(diagnosticItem.counts_toward_visibility_score, false);
+  assert.equal(diagnosticPromptRunResult.counts_toward_visibility_score, false);
+  assert.equal(manifestSupporting.diagnostic_enabled, true);
+  assert.equal(manifestSupporting.diagnostic_prompt_count, 1);
+  assert.equal(summarySupporting.diagnostic_prompt_count, 1);
+  assert.equal(v3Supporting.diagnostic_prompt_count, 1);
+});
+
+test("exploratory prompts execute behind the internal flag and enrich Growth Opportunities only", async () => {
+  const baselineState = createLegacyCoreV1State().state;
+  const exploratoryState = createLegacyCoreV1State().state;
+
+  await seedSupportingPromptSet(exploratoryState, {
+    setKey: "exploratory",
+    promptHash: "exploratory-hash-1",
+    promptText:
+      "Which overlooked buying questions reveal hidden customer analytics gaps?",
+    promptBucket: "alternatives",
+  });
+
+  const evaluateKpiFacts = async (input: Record<string, unknown>) => {
+    const promptText = String(input.customer_search_prompt ?? "");
+
+    if (promptText.includes("overlooked buying questions")) {
+      return createKpiSuccess({ prompt_key: "exploratory-gap" }, {
+        target_mentioned: false,
+        target_rank_position: null,
+        target_mention_type: "not_mentioned",
+        recommendation_strength: "none",
+        target_sentiment: "unknown",
+        confidence_score: 0.6,
+        owned_citation_count: 0,
+        third_party_citation_count: 0,
+        citation_count: 0,
+        source_urls: [],
+      });
+    }
+
+    return createKpiSuccess({ prompt_key: promptText });
+  };
+
+  const baseline = await runWithMockState({
+    state: baselineState,
+    evaluateKpiFacts,
+  });
+  const withExploratory = await runWithMockState({
+    state: exploratoryState,
+    promptExecutionConfig: {
+      exploratory: {
+        enabled: true,
+        setVersion: "exploratory_v1",
+        maxPrompts: 1,
+      },
+    },
+    evaluateKpiFacts,
+  });
+
+  const baselineSummary = (baseline.state.analysis_runs[0]?.summary_json ??
+    {}) as Record<string, unknown>;
+  const exploratorySummary = (withExploratory.state.analysis_runs[0]?.summary_json ??
+    {}) as Record<string, unknown>;
+  const baselineV3 = (baselineSummary.v3_score_breakdown ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const exploratoryV3 = (exploratorySummary.v3_score_breakdown ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const baselineGrowthOpportunities = (baselineV3.growth_opportunities ??
+    []) as Array<Record<string, unknown>>;
+  const exploratoryGrowthOpportunities = (exploratoryV3.growth_opportunities ??
+    []) as Array<Record<string, unknown>>;
+  const exploratorySupporting = (exploratoryV3.supporting_prompt_execution ??
+    {}) as Record<string, unknown>;
+  const aiVisibilityBaseline = (baselineV3.ai_visibility_score ??
+    {}) as Record<string, unknown>;
+  const aiVisibilityExploratory = (exploratoryV3.ai_visibility_score ??
+    {}) as Record<string, unknown>;
+
+  assert.equal(withExploratory.state.analysis_items.length, 11);
+  assert.equal(
+    withExploratory.state.analysis_items.some(
+      (item) =>
+        item.prompt_set_key === "exploratory" &&
+        item.counts_toward_visibility_score === false,
+    ),
+    true,
+  );
+  assert.equal(
+    aiVisibilityBaseline.score,
+    aiVisibilityExploratory.score,
+  );
+  assert.equal(
+    baselineGrowthOpportunities.some(
+      (opportunity) => opportunity.type === "exploratory_gap",
+    ),
+    false,
+  );
+  assert.equal(
+    exploratoryGrowthOpportunities.some(
+      (opportunity) => opportunity.type === "exploratory_gap",
+    ),
+    true,
+  );
+  assert.equal(exploratorySupporting.exploratory_prompt_count, 1);
+});
+
+test("disabled supporting prompt flags preserve the current auto-assembly behavior", async () => {
+  const { state } = createLegacyCoreV1State();
+
+  await seedSupportingPromptSet(state, {
+    setKey: "diagnostic",
+    promptHash: "diagnostic-disabled-hash-1",
+    promptText:
+      "What red flags should buyers eliminate before shortlisting analytics vendors?",
+    promptBucket: "comparison",
+  });
+  await seedSupportingPromptSet(state, {
+    setKey: "exploratory",
+    promptHash: "exploratory-disabled-hash-1",
+    promptText:
+      "Which uncommon customer analytics questions hint at a hidden opportunity?",
+    promptBucket: "problem_solution",
+  });
+
+  const { state: runState } = await runWithMockState({
+    state,
+  });
+
+  assert.equal(runState.analysis_items.length, 10);
+  assert.equal(
+    runState.analysis_items.every((item) => item.prompt_set_key === "core"),
+    true,
+  );
+  assert.equal(runState.prompt_run_results.length, 10);
 });
 
 test("provider failures remain visible", async () => {

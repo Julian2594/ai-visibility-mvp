@@ -18,7 +18,24 @@ Optional server-side overrides:
 - `OPENAI_COMPETITOR_MODEL`
 - `OPENAI_ANALYSIS_MODEL`
 
+Internal Full V3 supporting-prompt flags are also server-side only and stay off
+by default:
+
+- `ANALYSIS_ENABLE_DIAGNOSTIC_PROMPTS=false`
+- `ANALYSIS_ENABLE_EXPLORATORY_PROMPTS=false`
+- `ANALYSIS_DIAGNOSTIC_PROMPT_SET_VERSION=diagnostic_v1`
+- `ANALYSIS_EXPLORATORY_PROMPT_SET_VERSION=exploratory_v1`
+- `ANALYSIS_DIAGNOSTIC_PROMPT_LIMIT=3`
+- `ANALYSIS_EXPLORATORY_PROMPT_LIMIT=2`
+- `ANALYSIS_SUPPORTING_PROMPT_SYNC_WARNING_COUNT=5`
+
 These values are never read from client-side code.
+
+The prompt-limit defaults are intentionally conservative because the current run
+path still executes prompts sequentially inside the request-driven analysis
+flow. When supporting prompts are enabled, the run manifest and `summary_json`
+now record supporting prompt counts plus a visible synchronous latency-risk
+level.
 
 ## Analysis flow
 
@@ -29,6 +46,9 @@ These values are never read from client-side code.
    - when prompts are generated internally, the engine also loads the active
      `core_v1` prompt set from the prompt library/set manager and overlays that
      lineage onto the rendered 10-prompt compatibility pack
+   - when the internal diagnostic or exploratory flags are enabled, the engine
+     also appends prompts from the active `diagnostic_v1` or `exploratory_v1`
+     set versions, capped by the configured prompt limits
 3. The engine creates one `analysis_runs` row with:
    - `user_id`
    - `project_id`
@@ -37,6 +57,9 @@ These values are never read from client-side code.
    - `kpi_schema_version = kpi_facts_v1`
    - `rule_manifest_json`, including the active prompt-set lineage and scoring
      manifest metadata
+   - `rule_manifest_json.supporting_prompt_execution`, including enabled flags,
+     selected prompt counts, configured limits, and a visible sequential
+     latency-risk level
    - the exact `project_snapshot`, including both the saved project fields and
      the saved competitors captured for that run
 4. The engine inserts one `analysis_items` row per generated prompt with:
@@ -89,8 +112,14 @@ These values are never read from client-side code.
    - `summary_json`
    - legacy compatibility summary fields that keep the current dashboard and
      run pages working
+   - `summary_json.supporting_prompt_execution`, which mirrors the selected
+     supporting prompt counts, configured limits, and sequential latency-risk
+     metadata for the run
    - nested `summary_json.v3_score_breakdown`, populated by the V3 Scoring
      Engine
+   - nested `summary_json.v3_score_breakdown.supporting_prompt_execution`,
+     which makes section-level supporting-prompt coverage explicit for the
+     supporting report sections
    - top cited source counts inside `summary_json.top_cited_sources`
    - `completed_at`
    - a run-level error message when some or all items failed
@@ -102,6 +131,9 @@ These values are never read from client-side code.
 - that score is still derived from core prompts only
 - diagnostic and exploratory prompts can be stored and scored internally, but
   they do not change the main score
+- diagnostic prompts can enrich supporting internal sections such as
+  competitor comparison, while exploratory prompts can enrich Growth
+  Opportunities, without affecting the main score
 
 ## Supported mode
 
