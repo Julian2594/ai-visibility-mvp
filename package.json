@@ -5,7 +5,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test --test-isolation=none --experimental-strip-types tests/prompt-v3-domain.test.ts tests/prompt-rule-loader.test.ts tests/prompt-library-and-set-manager.test.ts tests/prompt-candidate-workflow.test.ts",
+    "test": "node --test --test-isolation=none --experimental-strip-types tests/prompt-v3-domain.test.ts tests/prompt-rule-loader.test.ts tests/prompt-library-and-set-manager.test.ts tests/prompt-candidate-workflow.test.ts tests/exploratory-prompt-generator.test.ts",
     "inspect:prompts": "node --no-warnings scripts/print-generated-prompts.mjs",
     "seed:legacy-core-v1": "node --no-warnings --experimental-strip-types scripts/import-legacy-core-v1.ts"
   },
