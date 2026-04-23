@@ -229,7 +229,9 @@ Add these fields to existing tables:
 - Keep `analysis_runs` and `analysis_items` as the main product-facing storage during rollout
 - add `prompt_run_results` as the optimizer-friendly fact table
 - dual-write lineage and KPI facts so current UI surfaces do not break while V3 is being introduced
-- any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and `prompt_role = 'core'`
+- any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and either `prompt_set_key = 'core'` or `prompt_role = 'core'`
+- `database/010_project_metrics_v3.sql` should leave `project_metrics` untouched during cutover, add a stable `project_metrics_v2` compatibility snapshot, and define `project_metrics_v3` with an explicit core-only score guardrail
+- `project_metrics_v3` may fall back to `analysis_items` for legacy runs that do not have `prompt_run_results` yet, but it must never mix non-core rows into the main score
 
 ### Migration sequence
 
@@ -504,6 +506,7 @@ npm run dev
 7. Confirm admin pages expose prompt library, prompt sets, candidates, rollups, optimizer recommendations, evaluator version, and KPI schema version
 8. Confirm diagnostic and exploratory prompts can support insight sections
 9. Confirm diagnostic and exploratory prompts do **not** change AI Visibility Score
+10. Query `project_metrics_v3` and confirm `metrics_source` shows whether the latest run came from `prompt_run_results` or legacy `analysis_items`
 
 ### Migration reminder
 

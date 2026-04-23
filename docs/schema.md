@@ -138,7 +138,7 @@ This internal table stores one fact row per executed prompt instance for prompt 
 - `prompt_text`, `raw_answer`, `raw_citations`, and `evaluator_output` store the executed prompt, model output, citation payload, and structured evaluator result needed for audits and future optimizer logic.
 - KPI-oriented fields such as `target_mentioned`, `target_rank_position`, `target_sentiment`, `recommendation_strength`, citation counts, competitor counts, and quality signals store optimizer-friendly facts directly instead of forcing rollup jobs to re-parse raw JSON later.
 - `counts_toward_visibility_score` explicitly isolates whether a prompt row is eligible for the main score.
-- Any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and `prompt_role = 'core'`. Diagnostic and exploratory rows may support the other five report sections, but they must never change the client-facing main score.
+- Any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and either `prompt_set_key = 'core'` or `prompt_role = 'core'`. Diagnostic and exploratory rows may support the other five report sections, but they must never change the client-facing main score.
 
 ## `prompt_performance_rollups`
 
@@ -208,4 +208,4 @@ How it works:
 
 Projects without a completed run still appear in the view. In that case, `latest_run_at` is `null`, rates default to `0`, and `average_rank` stays `null` because there is no ranking data yet.
 
-The current view still reads from `analysis_items` during rollout. If client-facing scoring later reads from `prompt_run_results`, it must preserve the same core-only rule by filtering to rows where `counts_toward_visibility_score = true` and `prompt_role = 'core'`.
+The current view still reads from `analysis_items` during rollout. If client-facing scoring later reads from `prompt_run_results`, it must preserve the same core-only rule by filtering to rows where `counts_toward_visibility_score = true` and either `prompt_set_key = 'core'` or `prompt_role = 'core'`.
