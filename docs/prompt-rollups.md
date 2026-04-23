@@ -3,6 +3,9 @@
 `lib/prompt-rollups.ts` computes deterministic prompt-memory rollups from
 `prompt_run_results` and upserts them into `prompt_performance_rollups`.
 
+Those rollups are the input layer for the admin-only prompt optimizer described
+in `docs/prompt-optimizer.md`.
+
 ## What the module does
 
 - groups prompt runs by:

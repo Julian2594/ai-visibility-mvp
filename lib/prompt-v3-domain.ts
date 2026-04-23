@@ -141,12 +141,11 @@ export type RecommendationStrength =
   (typeof RECOMMENDATION_STRENGTHS)[number];
 
 export const PROMPT_OPTIMIZER_ACTIONS = [
-  "keep",
-  "revise",
-  "expand_exploratory",
+  "keep_active",
   "promote_to_diagnostic",
-  "promote_to_core_candidate",
-  "retire",
+  "consider_for_next_core_version",
+  "needs_more_data",
+  "generate_more_exploratory_candidates",
   "archive",
 ] as const;
 
@@ -1083,21 +1082,21 @@ export function parsePromptOptimizerRecommendation(
   }
 
   if (
-    action === "promote_to_core_candidate" &&
+    action === "consider_for_next_core_version" &&
     recommendedPromptSetKey !== "core"
   ) {
     throw new Error(
-      "Prompt optimizer recommendation.recommended_prompt_set_key must be core for promote_to_core_candidate.",
+      "Prompt optimizer recommendation.recommended_prompt_set_key must be core for consider_for_next_core_version.",
     );
   }
 
   if (
-    action === "expand_exploratory" &&
+    action === "generate_more_exploratory_candidates" &&
     recommendedPromptSetKey !== null &&
     recommendedPromptSetKey !== "exploratory"
   ) {
     throw new Error(
-      "Prompt optimizer recommendation.recommended_prompt_set_key must be exploratory when provided for expand_exploratory.",
+      "Prompt optimizer recommendation.recommended_prompt_set_key must be exploratory when provided for generate_more_exploratory_candidates.",
     );
   }
 
