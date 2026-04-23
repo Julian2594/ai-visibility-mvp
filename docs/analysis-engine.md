@@ -37,6 +37,11 @@ These values are never read from client-side code.
    - `prompt_key`
    - `prompt_bucket`
    - `prompt_text`
+   - prompt lineage fields such as `prompt_set_key`, `prompt_set_version`,
+     `prompt_origin`, `counts_toward_visibility_score`, and prompt library or
+     candidate ids when the prompt metadata includes them
+   - legacy compatibility evaluator metadata:
+     `evaluator_version = analysis_normalizer_v1`
    - initial `pending` status
 5. Each item is processed server-side, one prompt at a time:
    - status becomes `running`
@@ -55,7 +60,18 @@ These values are never read from client-side code.
    - `raw_output` stores the error text or raw invalid output
    - `parsed_output` stores an error object for debugging
    - the engine continues with the remaining prompts
-8. After all prompts finish, the engine updates `analysis_runs` with:
+8. After each item reaches a final state, the engine also dual-writes one
+   `prompt_run_results` row for the same executed prompt:
+   - `analysis_runs` and `analysis_items` remain the product-facing
+     compatibility storage during rollout
+   - `prompt_run_results` becomes the optimizer-oriented fact table
+   - current legacy analysis runs write
+     `evaluator_version = analysis_normalizer_v1` and
+     `kpi_schema_version = analysis_item_result_v1`
+   - `diagnostic` and `exploratory` prompts are forced to
+     `counts_toward_visibility_score = false` even if a caller tries to mark
+     them otherwise
+9. After all prompts finish, the engine updates `analysis_runs` with:
    - final status
    - `summary_json`
    - top cited source counts inside `summary_json.top_cited_sources`

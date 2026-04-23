@@ -6,6 +6,12 @@ import {
   type AnalysisRunSummary,
 } from "@/lib/analysis-results";
 import {
+  createPromptRunResultsStore,
+  resolvePromptRunLineage,
+  LEGACY_ANALYSIS_EVALUATOR_VERSION,
+  LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+} from "@/lib/prompt-run-results";
+import {
   DEFAULT_ANALYSIS_MODE,
   OPENAI_MODEL_CONFIG,
   type AnalysisMode,
@@ -105,6 +111,9 @@ type RunAnalysisForProjectOptions = {
   prompts?: GeneratedPrompt[];
   mode?: AnalysisMode;
 };
+
+type ResolvedAnalysisPrompt = GeneratedPrompt &
+  ReturnType<typeof resolvePromptRunLineage>;
 
 const ANALYSIS_OUTPUT_SCHEMA = {
   type: "object",
@@ -598,27 +607,81 @@ async function analyzePrompt(
   }
 }
 
-function resolvePrompts(project: ProjectRecord, prompts?: GeneratedPrompt[]) {
+function buildAnalysisModelParams(mode: AnalysisMode) {
+  const modeConfig = OPENAI_MODEL_CONFIG.analysisModes[mode];
+
+  if (!modeConfig) {
+    throw new Error(`Unsupported analysis mode: ${mode}`);
+  }
+
+  return {
+    mode,
+    tools: modeConfig.tools.map((tool) => ({ ...tool })),
+  } satisfies Record<string, unknown>;
+}
+
+function buildRuleManifest(prompts: ResolvedAnalysisPrompt[], ruleVersion: string) {
+  const promptSets = Array.from(
+    new Map(
+      prompts.map((prompt) => [
+        [
+          prompt.prompt_set_key,
+          prompt.prompt_set_version,
+          prompt.prompt_role,
+          prompt.prompt_origin,
+          prompt.counts_toward_visibility_score ? "eligible" : "excluded",
+        ].join(":"),
+        {
+          prompt_set_key: prompt.prompt_set_key,
+          prompt_set_version: prompt.prompt_set_version,
+          prompt_role: prompt.prompt_role,
+          prompt_origin: prompt.prompt_origin,
+          counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+        },
+      ]),
+    ).values(),
+  );
+
+  return {
+    rule_version: ruleVersion,
+    evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
+    kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+    prompt_sets: promptSets,
+  } satisfies Record<string, unknown>;
+}
+
+function resolvePrompts(
+  project: ProjectRecord,
+  prompts?: GeneratedPrompt[],
+) {
   const promptsToAnalyze = prompts?.length
     ? prompts.map((prompt) => ({ ...prompt }))
     : generatePromptsForProject(project);
 
-  if (!promptsToAnalyze.length) {
+  const resolvedPrompts = promptsToAnalyze.map(
+    (prompt) =>
+      ({
+        ...prompt,
+        ...resolvePromptRunLineage(prompt),
+      }) satisfies ResolvedAnalysisPrompt,
+  );
+
+  if (!resolvedPrompts.length) {
     throw new Error("At least one generated prompt is required for analysis.");
   }
 
-  const ruleVersion = promptsToAnalyze[0]?.rule_version;
+  const ruleVersion = resolvedPrompts[0]?.rule_version;
 
   if (!ruleVersion) {
     throw new Error("Generated prompts must include a rule_version.");
   }
 
-  if (promptsToAnalyze.some((prompt) => prompt.rule_version !== ruleVersion)) {
+  if (resolvedPrompts.some((prompt) => prompt.rule_version !== ruleVersion)) {
     throw new Error("All prompts in a run must share the same rule_version.");
   }
 
   return {
-    prompts: promptsToAnalyze,
+    prompts: resolvedPrompts,
     ruleVersion,
   };
 }
@@ -774,7 +837,14 @@ export async function runAnalysisForProject({
 }: RunAnalysisForProjectOptions): Promise<AnalysisRunResult> {
   const { prompts: promptsToAnalyze, ruleVersion } = resolvePrompts(project, prompts);
   const projectSnapshot = buildProjectSnapshot(project, competitors);
+  const promptRunResults = createPromptRunResultsStore(supabase);
+  const modelParams = buildAnalysisModelParams(mode);
+  const modeConfig = OPENAI_MODEL_CONFIG.analysisModes[mode];
   let runId: string | null = null;
+
+  if (!modeConfig) {
+    throw new Error(`Unsupported analysis mode: ${mode}`);
+  }
 
   try {
     const { data: run, error: runInsertError } = await supabase
@@ -785,7 +855,9 @@ export async function runAnalysisForProject({
         status: "running",
         mode,
         rule_version: ruleVersion,
+        kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
         project_snapshot: projectSnapshot,
+        rule_manifest_json: buildRuleManifest(promptsToAnalyze, ruleVersion),
       })
       .select("id")
       .single();
@@ -804,6 +876,13 @@ export async function runAnalysisForProject({
           prompt_key: prompt.prompt_key,
           prompt_bucket: prompt.prompt_bucket,
           prompt_text: prompt.prompt_text,
+          evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
+          prompt_set_key: prompt.prompt_set_key,
+          prompt_set_version: prompt.prompt_set_version,
+          prompt_origin: prompt.prompt_origin,
+          counts_toward_visibility_score: prompt.counts_toward_visibility_score,
+          prompt_library_id: prompt.prompt_library_id,
+          prompt_candidate_id: prompt.prompt_candidate_id,
         })),
       )
       .select("id, prompt_key, prompt_bucket, prompt_text");
@@ -829,6 +908,8 @@ export async function runAnalysisForProject({
         status: "running",
       });
 
+      let finalizedItem: AnalysisItemResult;
+
       try {
         const analysis = await analyzePrompt(project, competitors, prompt, mode);
         const targetRankPosition =
@@ -846,7 +927,7 @@ export async function runAnalysisForProject({
           source_urls: analysis.parsedOutput.source_urls,
         });
 
-        itemResults.push({
+        const completedItem = {
           id: item.id,
           prompt_key: item.prompt_key,
           prompt_bucket: item.prompt_bucket,
@@ -857,7 +938,8 @@ export async function runAnalysisForProject({
           target_mentioned: analysis.parsedOutput.target_mentioned,
           target_rank_position: targetRankPosition,
           source_urls: analysis.parsedOutput.source_urls,
-        });
+        } satisfies AnalysisItemResult;
+        finalizedItem = completedItem;
       } catch (error) {
         const failedItem = buildFailureResult(item, error);
 
@@ -869,9 +951,22 @@ export async function runAnalysisForProject({
           target_rank_position: null,
           source_urls: [],
         });
-
-        itemResults.push(failedItem);
+        finalizedItem = failedItem;
       }
+
+      await promptRunResults.writeFromAnalysisItemResult({
+        project_id: project.id,
+        analysis_run_id: runId,
+        analysis_item: finalizedItem,
+        prompt,
+        evaluator_version: LEGACY_ANALYSIS_EVALUATOR_VERSION,
+        kpi_schema_version: LEGACY_ANALYSIS_KPI_SCHEMA_VERSION,
+        model_provider: "openai",
+        model_name: modeConfig.model,
+        model_params: modelParams,
+      });
+
+      itemResults.push(finalizedItem);
     }
 
     const summary = buildRunSummary(itemResults, mode, ruleVersion);

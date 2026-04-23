@@ -89,6 +89,11 @@ This table stores prompt-level results inside a run.
 
 During the Full V3 rollout, `analysis_runs` and `analysis_items` remain the product-facing compatibility storage that powers the existing app surfaces. New prompt-memory storage is additive and does not replace these tables yet.
 
+The current analysis engine now dual-writes finalized item results into
+`prompt_run_results` while keeping these compatibility tables intact. Legacy
+rule-file executions still store `analysis_normalizer_v1` and
+`analysis_item_result_v1` explicitly so rollout-era runs remain auditable.
+
 Access to analysis items is protected through the owning analysis run, so users can only see items from their own runs.
 
 ## `prompt_library`
@@ -136,9 +141,15 @@ This internal table stores one fact row per executed prompt instance for prompt 
 - `prompt_set_key`, `prompt_set_version`, `prompt_role`, `prompt_bucket`, `prompt_origin`, `evaluator_version`, and `kpi_schema_version` make prompt selection, scoring scope, and evaluator lineage explicit at row level.
 - `model_provider`, `model_name`, and `model_params` preserve the provider and model configuration used for that execution.
 - `prompt_text`, `raw_answer`, `raw_citations`, and `evaluator_output` store the executed prompt, model output, citation payload, and structured evaluator result needed for audits and future optimizer logic.
+- today’s legacy analysis flow writes `analysis_item_result_v1` style
+  `evaluator_output` objects plus normalized compatibility facts derived from
+  the stored `analysis_items` result, without requiring a second model call
 - KPI-oriented fields such as `target_mentioned`, `target_rank_position`, `target_sentiment`, `recommendation_strength`, citation counts, competitor counts, and quality signals store optimizer-friendly facts directly instead of forcing rollup jobs to re-parse raw JSON later.
 - `counts_toward_visibility_score` explicitly isolates whether a prompt row is eligible for the main score.
 - Any AI Visibility Score query that reads `prompt_run_results` must filter `counts_toward_visibility_score = true` and either `prompt_set_key = 'core'` or `prompt_role = 'core'`. Diagnostic and exploratory rows may support the other five report sections, but they must never change the client-facing main score.
+- the dual-write helper enforces that `diagnostic` and `exploratory` rows are
+  never score-eligible, even if a caller passes
+  `counts_toward_visibility_score = true`
 
 ## `prompt_performance_rollups`
 

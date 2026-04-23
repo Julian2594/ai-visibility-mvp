@@ -367,7 +367,7 @@ export type PromptRunResult = {
   prompt_text: string;
   raw_answer: string | null;
   raw_citations: unknown[];
-  evaluator_output: KpiEvaluatorOutput;
+  evaluator_output: JsonObject;
   target_mentioned: boolean | null;
   target_rank_position: number | null;
   target_sentiment: TargetSentiment | null;

@@ -4,6 +4,12 @@ import path from "node:path";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type {
+  PromptRole,
+  PromptSetKey,
+  PromptSetVersion,
+  PromptSourceType,
+} from "./prompt-v3-domain";
 import type { ProjectRecord, TargetType } from "./projects";
 
 const PROMPT_RULES_DIR = path.join(process.cwd(), "config", "prompt-rules");
@@ -107,6 +113,15 @@ export type GeneratedPrompt = {
   geo_scope: string;
   intent_stage: string;
   rule_version: string;
+  prompt_set_key?: PromptSetKey | null;
+  prompt_set_version?: PromptSetVersion | null;
+  prompt_role?: PromptRole | null;
+  prompt_origin?: PromptSourceType | null;
+  counts_toward_visibility_score?: boolean | null;
+  prompt_library_id?: string | null;
+  prompt_candidate_id?: string | null;
+  prompt_set_id?: string | null;
+  prompt_set_item_id?: string | null;
 };
 
 export type PromptBucketLabel = Pick<
@@ -1069,6 +1084,15 @@ export function generatePromptsForProject(
       geo_scope: prompt.geo_scope,
       intent_stage: prompt.intent_stage,
       rule_version: ruleVersion,
+      prompt_set_key: LEGACY_CORE_PROMPT_SET_KEY,
+      prompt_set_version: LEGACY_CORE_PROMPT_SET_VERSION,
+      prompt_role: "core",
+      prompt_origin: LEGACY_PROMPT_SOURCE_TYPE,
+      counts_toward_visibility_score: true,
+      prompt_library_id: null,
+      prompt_candidate_id: null,
+      prompt_set_id: null,
+      prompt_set_item_id: null,
     } satisfies GeneratedPrompt;
   });
 
