@@ -39,6 +39,24 @@ unauthenticated users to `/auth/login`.
 The app layout also checks the current user on the server before rendering the
 workspace shell.
 
+## Internal admin routes
+
+- `/admin/prompt-library`
+- `/admin/prompt-sets`
+- `/admin/prompt-candidates`
+- `/admin/prompt-performance`
+- `/admin/prompt-optimizer`
+- `/admin/runs/[id]`
+
+These routes are not linked from the normal customer navigation.
+
+Access is deny-by-default and uses the server-side `ADMIN_EMAILS` allowlist.
+Set `ADMIN_EMAILS` in local or deployed environment variables as a comma-,
+semicolon-, or newline-separated list of admin email addresses.
+
+Signed-in non-admin users should not be able to open these routes or the
+related admin action APIs.
+
 ## Sign-out
 
 1. The user clicks `Sign out` in the app navigation.
