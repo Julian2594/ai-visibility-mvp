@@ -1,24 +1,33 @@
 # Dashboard Data
 
-The signed-in dashboard at `/dashboard` is a read-only overview page for the current user.
+The signed-in dashboard at `/dashboard` now shows the same six-section client-facing report used on project and run detail pages.
 
 ## What it shows
 
-- The number of tracked projects.
-- The latest run date from the newest stored analysis run.
-- A project visibility table with visibility score, mention rate, average rank, citation rate, and competitor share.
-- A recent runs list.
-- A simple visibility trend based on recent finalized run summaries.
+- One main `AI Visibility Score`.
+- `Search Intent Breakdown`.
+- `Competitor Comparison`.
+- `Recommendation Quality`.
+- `Citation & Evidence Strength`.
+- `Growth Opportunities`.
+- Quick links to tracked projects and the latest saved run.
 
 ## Where the data comes from
 
 - Project rows come from `projects`.
-- Project-level metrics come from the `project_metrics` view.
-- Recent runs and trend points come from `analysis_runs.summary_json`.
-- Hidden prompt text is not shown on the dashboard.
+- The dashboard prefers `project_metrics_v3` for project-level reporting snapshots.
+- If `project_metrics_v3` is unavailable, the dashboard falls back to `project_metrics` for compatibility.
+- The featured report prefers the latest finalized `analysis_runs.summary_json` so the six-section report can use the stored V3 score breakdown when available.
+- Hidden prompts, raw outputs, and internal prompt-system labels are not shown on normal client-facing pages.
+
+## Methodology wording
+
+- The client-facing note explains that scores are based on a consistent set of realistic customer searches across AI answer engines.
+- Supporting diagnostic searches may surface growth opportunities, but they do not change the main AI Visibility Score.
+- When available, the small methodology area can show `core prompt set version`, `evaluator version`, and `KPI schema version` in client-safe wording.
 
 ## States
 
-- Loading uses a route-specific skeleton in `app/(app)/dashboard/loading.tsx`.
-- Query failures show dashboard error states instead of blank sections.
-- New users with no projects or no runs see explicit empty states.
+- Loading still uses the route-specific skeleton in `app/(app)/dashboard/loading.tsx`.
+- Query failures show an explicit dashboard error state instead of blank content.
+- Users with projects but no completed runs see a “no completed report yet” state with links back to projects and runs.

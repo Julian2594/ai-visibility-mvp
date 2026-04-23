@@ -180,7 +180,7 @@ export function ProjectDetailClient({
     setIsRunningAnalysis(true);
     setRunError(null);
     setRunMessage(
-      "Starting analysis with the saved project and competitor snapshot.",
+      "Starting a fresh visibility analysis with your saved business details and competitors.",
     );
 
     try {
@@ -392,8 +392,8 @@ export function ProjectDetailClient({
               {project.name}
             </h1>
             <p className="max-w-3xl text-base leading-7 text-slate-600">
-              Update the target details, suggest competitors, and save the
-              competitor set that should follow this project into analysis.
+              Update your business details, review competitors, and run a fresh
+              visibility analysis when you are ready.
             </p>
           </div>
         </div>
@@ -448,9 +448,8 @@ export function ProjectDetailClient({
             <CardHeader>
               <CardTitle>Run analysis</CardTitle>
               <CardDescription>
-                Generate eight hidden prompts from the saved project snapshot,
-                analyze them server-side, and store the results without
-                exposing prompt text in the normal UI.
+                Run the latest client-facing visibility report from the saved
+                project details and competitor set.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-sm text-slate-600">
@@ -465,18 +464,18 @@ export function ProjectDetailClient({
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                    Prompt visibility
+                    Report output
                   </p>
                   <p className="mt-1 text-base font-medium text-slate-950">
-                    Hidden by default
+                    Six client-facing sections
                   </p>
                 </div>
               </div>
 
               <p>
-                Analysis uses the latest saved project details and competitor
-                list. Save any project edits first if you want them included in
-                the run snapshot.
+                The analysis uses a consistent set of realistic customer
+                searches across AI answer engines. Save any project edits first
+                if you want them included in the next report.
               </p>
 
               {runError ? (
@@ -597,8 +596,8 @@ export function ProjectDetailClient({
               <div>
                 <CardTitle>Suggest competitors</CardTitle>
                 <CardDescription>
-                  Run a server-side search-backed suggestion pass for this
-                  project.
+                  Run a server-side suggestion pass to find likely competitors
+                  for this project.
                 </CardDescription>
               </div>
               <Button
