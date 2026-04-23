@@ -114,6 +114,26 @@ The seed is idempotent:
 - prompt-library rows are upserted by `prompt_hash`
 - prompt-set membership rows are upserted by `(prompt_set_id, prompt_library_id)`
 
+## Prompt storage modules
+
+The V3 storage helpers live in:
+
+- `lib/prompt-library.ts`
+- `lib/prompt-set-manager.ts`
+
+These server-side modules are the application entry points for approved prompt
+memory and versioned prompt-set selection. They are intentionally written to
+accept an injected Supabase client so jobs and route handlers can supply the
+appropriate server-side client without moving prompt storage into the browser.
+
+Current guardrails in those modules:
+
+- approved prompt-library creation blocks duplicate `prompt_hash` values
+- prompt text can only be edited before the prompt has been used
+- archiving and reactivation update both `lifecycle_status` and `is_active`
+- run-plan assembly defaults to legacy `core_v1` when no core version is provided
+- `AI Visibility Score` eligibility only returns prompts from the `core` set where `counts_toward_visibility_score = true`
+
 ## Local inspection helper
 
 Use the local helper to print sample prompts without touching the product UI:
