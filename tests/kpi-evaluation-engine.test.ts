@@ -189,6 +189,10 @@ test("target mentioned", async () => {
     return;
   }
 
+  assert.equal(result.evaluator_version, EVALUATOR_VERSION);
+  assert.equal(result.kpi_schema_version, KPI_SCHEMA_VERSION);
+  assert.equal(result.facts.evaluator_version, EVALUATOR_VERSION);
+  assert.equal(result.facts.kpi_schema_version, KPI_SCHEMA_VERSION);
   assert.equal(result.facts.target_mentioned, true);
   assert.equal(result.facts.target_mention_type, "recommended_option");
 });
@@ -434,6 +438,8 @@ test("evaluator failure creates explicit error", async () => {
     return;
   }
 
+  assert.equal(result.evaluator_version, EVALUATOR_VERSION);
+  assert.equal(result.kpi_schema_version, KPI_SCHEMA_VERSION);
   assert.equal(result.error.code, "evaluator_request_failed");
   assert.match(result.error.message, /request failed/i);
 });

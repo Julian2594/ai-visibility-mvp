@@ -493,6 +493,50 @@ test("assemble core prompt plan", async () => {
   );
 });
 
+test("prompt library persistence round-trips approved prompts", async () => {
+  const { state } = createLegacyCoreV1State();
+  const supabase = createMockSupabase(state);
+  const promptLibrary = createPromptLibrary(supabase as never);
+  const createdPrompt = await promptLibrary.createApprovedPrompt({
+    prompt_text: "Which CRM platforms give service teams the clearest renewal-risk view?",
+    prompt_hash: "persisted-hash-1",
+    sector_key: "local_services",
+    target_type: "service",
+    geo_scope: "country",
+    geo_name: "singapore",
+    language_code: "en",
+    locale: "en-SG",
+    persona_key: "ops_lead",
+    intent_stage: "consideration",
+    prompt_bucket: "comparison",
+    source_type: "manual_seed",
+    metadata: {
+      created_for: "qa-regression-suite",
+    },
+    risk_flags: ["manual_reviewed"],
+  });
+
+  const promptById = await promptLibrary.getPromptById(createdPrompt.id);
+  const promptByHash = await promptLibrary.getPromptByHash(createdPrompt.prompt_hash);
+  const activePrompts = await promptLibrary.listActivePrompts({
+    sector_key: "local_services",
+    target_type: "service",
+    geo_name: "singapore",
+    prompt_bucket: "comparison",
+    source_type: "manual_seed",
+  });
+
+  assert.ok(promptById);
+  assert.ok(promptByHash);
+  assert.equal(promptById?.id, createdPrompt.id);
+  assert.equal(promptByHash?.id, createdPrompt.id);
+  assert.equal(activePrompts.some((prompt) => prompt.id === createdPrompt.id), true);
+  assert.deepEqual(promptById?.metadata, {
+    created_for: "qa-regression-suite",
+  });
+  assert.deepEqual(promptById?.risk_flags, ["manual_reviewed"]);
+});
+
 test("diagnostic prompts are excluded from AI Visibility Score helper", async () => {
   const { state } = createLegacyCoreV1State();
   const supabase = createMockSupabase(state);
@@ -534,6 +578,8 @@ test("diagnostic prompts are excluded from AI Visibility Score helper", async ()
 
   assert.equal(promptPlan.corePrompts.length, 10);
   assert.equal(promptPlan.diagnosticPrompts.length, 1);
+  assert.equal(promptPlan.diagnosticPromptSet?.set_key, "diagnostic");
+  assert.equal(promptPlan.diagnosticPromptSet?.set_version, "diagnostic_v1");
   assert.equal(getAiVisibilityScoreEligiblePrompts(promptPlan).length, 10);
   assert.equal(
     getAiVisibilityScoreEligiblePrompts(promptPlan).some(
@@ -584,6 +630,8 @@ test("exploratory prompts are excluded from AI Visibility Score helper", async (
 
   assert.equal(promptPlan.corePrompts.length, 10);
   assert.equal(promptPlan.exploratoryPrompts.length, 1);
+  assert.equal(promptPlan.exploratoryPromptSet?.set_key, "exploratory");
+  assert.equal(promptPlan.exploratoryPromptSet?.set_version, "exploratory_v1");
   assert.equal(getAiVisibilityScoreEligiblePrompts(promptPlan).length, 10);
   assert.equal(
     getAiVisibilityScoreEligiblePrompts(promptPlan).some(
