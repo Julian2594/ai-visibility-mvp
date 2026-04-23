@@ -519,6 +519,61 @@ export function getAiVisibilityScoreEligiblePrompts(
   );
 }
 
+async function assertCorePromptSetMembershipMutable(
+  client: PromptStorageClient,
+  promptSet: PromptSet,
+) {
+  if (!(promptSet.set_key === "core" && promptSet.status === "active")) {
+    return;
+  }
+
+  const [analysisItemRows, promptRunResultRows] = await Promise.all([
+    readRows(
+      client
+        .from("analysis_items")
+        .select("id")
+        .eq("prompt_set_key", promptSet.set_key)
+        .eq("prompt_set_version", promptSet.set_version),
+      `We could not check whether core prompt set ${promptSet.set_version} has analysis item usage.`,
+    ),
+    readRows(
+      client
+        .from("prompt_run_results")
+        .select("id")
+        .eq("prompt_set_key", promptSet.set_key)
+        .eq("prompt_set_version", promptSet.set_version),
+      `We could not check whether core prompt set ${promptSet.set_version} has prompt_run_results usage.`,
+    ),
+  ]);
+
+  if (analysisItemRows.length || promptRunResultRows.length) {
+    throw new Error(
+      `Core prompt set ${promptSet.set_version} is immutable after it has been used. Create a new core prompt set version instead of editing ${promptSet.set_version} in place.`,
+    );
+  }
+}
+
+function assertPromptCompatibleWithCorePromptSet(
+  promptSet: PromptSet,
+  prompt: PromptLibraryRecord,
+) {
+  if (promptSet.set_key !== "core") {
+    return;
+  }
+
+  if (!prompt.is_core) {
+    throw new Error(
+      `Prompt ${prompt.id} cannot be added to ${promptSet.set_key}/${promptSet.set_version} because the prompt_library row is not marked as core.`,
+    );
+  }
+
+  if (prompt.core_prompt_set_version !== promptSet.set_version) {
+    throw new Error(
+      `Prompt ${prompt.id} must use core_prompt_set_version ${promptSet.set_version} before it can join ${promptSet.set_key}/${promptSet.set_version}.`,
+    );
+  }
+}
+
 export function createPromptSetManager(client: PromptStorageClient) {
   const promptLibrary = createPromptLibrary(client);
 
@@ -623,6 +678,7 @@ export function createPromptSetManager(client: PromptStorageClient) {
     }
 
     const promptSet = parsePromptSetRow(promptSetRow);
+    await assertCorePromptSetMembershipMutable(client, promptSet);
     const promptLibraryIds = Array.from(
       new Set(items.map((item) => normalizeRequiredString(item.prompt_library_id, "prompt_library_id"))),
     );
@@ -651,6 +707,8 @@ export function createPromptSetManager(client: PromptStorageClient) {
       if (!prompt) {
         throw new Error(`Prompt ${promptLibraryId} was not found.`);
       }
+
+      assertPromptCompatibleWithCorePromptSet(promptSet, prompt);
 
       const role = item.role ?? promptSet.set_type;
 

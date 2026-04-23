@@ -688,6 +688,115 @@ test("archive and reactivate lifecycle work", async () => {
   assert.equal(reactivatedPrompt.is_active, true);
 });
 
+test("active core prompt-set members cannot be archived or reactivated in place", async () => {
+  const { state } = createLegacyCoreV1State();
+  const supabase = createMockSupabase(state);
+  const promptLibrary = createPromptLibrary(supabase as never);
+  const corePromptId = String(state.prompt_library[0]?.id ?? "");
+
+  assert.notEqual(corePromptId, "");
+
+  await assert.rejects(
+    promptLibrary.archivePrompt(corePromptId),
+    /active core prompt set version/i,
+  );
+
+  const corePrompt = state.prompt_library.find((row) => row.id === corePromptId);
+
+  assert.ok(corePrompt);
+
+  if (corePrompt) {
+    corePrompt.lifecycle_status = "archived";
+    corePrompt.is_active = false;
+  }
+
+  await assert.rejects(
+    promptLibrary.reactivatePrompt(corePromptId),
+    /active core prompt set version/i,
+  );
+});
+
+test("used core prompt sets cannot be edited in place", async () => {
+  const { state } = createLegacyCoreV1State();
+  state.analysis_items.push({
+    id: "analysis-item-core-used-1",
+    prompt_set_key: "core",
+    prompt_set_version: "core_v1",
+  });
+
+  const supabase = createMockSupabase(state);
+  const promptLibrary = createPromptLibrary(supabase as never);
+  const promptSetManager = createPromptSetManager(supabase as never);
+  const newCorePrompt = await promptLibrary.createApprovedPrompt({
+    prompt_text: "Which service platforms have the most reliable uptime evidence?",
+    prompt_hash: "core-used-immutable-hash-1",
+    source_type: "manual_seed",
+    is_core: true,
+    core_prompt_set_version: "core_v1",
+    prompt_bucket: "trust_reviews",
+  });
+
+  await assert.rejects(
+    promptSetManager.addPromptSetItems("prompt-set-core-v1", [
+      {
+        prompt_library_id: newCorePrompt.id,
+        counts_toward_visibility_score: true,
+        sort_order: 999,
+      },
+    ]),
+    /immutable after it has been used/i,
+  );
+});
+
+test("core prompt sets reject non-core and mismatched-version prompt-library rows", async () => {
+  const { state } = createLegacyCoreV1State();
+  const supabase = createMockSupabase(state);
+  const promptLibrary = createPromptLibrary(supabase as never);
+  const promptSetManager = createPromptSetManager(supabase as never);
+  const coreV2 = await promptSetManager.createPromptSet({
+    set_key: "core",
+    set_version: "core_v2",
+    name: "Core V2",
+    status: "draft",
+  });
+  const nonCorePrompt = await promptLibrary.createApprovedPrompt({
+    prompt_text: "Which onboarding suites feel easiest for a lean ops team?",
+    prompt_hash: "core-version-guard-non-core-1",
+    source_type: "manual_seed",
+    prompt_bucket: "best_options",
+  });
+  const coreV1Prompt = await promptLibrary.createApprovedPrompt({
+    prompt_text: "Which analytics suites keep executive reporting the clearest?",
+    prompt_hash: "core-version-guard-core-v1-1",
+    source_type: "manual_seed",
+    is_core: true,
+    core_prompt_set_version: "core_v1",
+    prompt_bucket: "comparison",
+  });
+
+  await assert.rejects(
+    promptSetManager.addPromptSetItems(coreV2.id, [
+      {
+        prompt_library_id: nonCorePrompt.id,
+        counts_toward_visibility_score: true,
+        sort_order: 1,
+      },
+    ]),
+    /not marked as core/i,
+  );
+
+  await assert.rejects(
+    promptSetManager.addPromptSetItems(coreV2.id, [
+      {
+        prompt_library_id: coreV1Prompt.id,
+        counts_toward_visibility_score: true,
+        sort_order: 1,
+      },
+    ]),
+    /must use core_prompt_set_version core_v2/i,
+  );
+});
+
 test("duplicate prompt hash is blocked consistently", async () => {
   const { state } = createLegacyCoreV1State();
   const supabase = createMockSupabase(state);

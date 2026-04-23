@@ -94,6 +94,21 @@ That review should confirm at least these points:
 No prompt should become part of `core_v2` or any later core set just because an
 optimizer flagged it as promising.
 
+## Application guardrails
+
+The codebase now enforces part of this policy directly:
+
+- prompts that still belong to an active core prompt set cannot be archived or
+  reactivated through the normal prompt-library admin actions
+- an active core prompt set cannot have membership changed in place after that
+  version has already been used in runs
+- any prompt added to a core prompt set must already be marked as a core prompt
+  and must carry the same `core_prompt_set_version` as the set it joins
+
+These checks are meant to stop silent score-path changes before they reach
+production. If the core methodology needs to change, create a new core prompt
+set version instead of mutating the old one.
+
 ## Historical runs must stay truthful
 
 Every historical run must remain tied to the exact core prompt set version that

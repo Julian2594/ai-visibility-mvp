@@ -491,6 +491,82 @@ function normalizePromptQualityUpdate(
 }
 
 export function createPromptLibrary(client: PromptStorageClient) {
+  async function listActiveCorePromptSetVersions(promptId: string) {
+    const promptSetMembershipRows = await readRows(
+      client
+        .from("prompt_set_items")
+        .select("prompt_set_id")
+        .eq("prompt_library_id", promptId),
+      `We could not read prompt-set membership for prompt ${promptId}.`,
+    );
+    const promptSetIds = Array.from(
+      new Set(
+        promptSetMembershipRows
+          .flatMap((row) =>
+            isObject(row)
+              ? [
+                  normalizeRequiredString(
+                    row.prompt_set_id,
+                    "Prompt-set membership row.prompt_set_id",
+                  ),
+                ]
+              : [],
+          ),
+      ),
+    );
+
+    if (!promptSetIds.length) {
+      return [] as string[];
+    }
+
+    const promptSetRows = await readRows(
+      client
+        .from("prompt_sets")
+        .select("set_key, set_version, status")
+        .in("id", promptSetIds),
+      `We could not read prompt sets for prompt ${promptId}.`,
+    );
+
+    return Array.from(
+      new Set(
+        promptSetRows.flatMap((row) => {
+          if (!isObject(row)) {
+            return [];
+          }
+
+          const setKey = normalizeOptionalString(row.set_key);
+          const setVersion = normalizeOptionalString(row.set_version);
+          const status = normalizeOptionalString(row.status);
+
+          if (setKey !== "core" || status !== "active" || !setVersion) {
+            return [];
+          }
+
+          return [setVersion];
+        }),
+      ),
+    ).sort((left, right) => left.localeCompare(right));
+  }
+
+  async function assertPromptLifecycleChangeAllowed(
+    promptId: string,
+    action: "archive" | "reactivate",
+  ) {
+    const activeCorePromptSetVersions =
+      await listActiveCorePromptSetVersions(promptId);
+
+    if (!activeCorePromptSetVersions.length) {
+      return;
+    }
+
+    const actionLabel = action === "archive" ? "archived" : "reactivated";
+    const versions = activeCorePromptSetVersions.join(", ");
+
+    throw new Error(
+      `Prompt ${promptId} cannot be ${actionLabel} because it belongs to active core prompt set version${activeCorePromptSetVersions.length === 1 ? "" : "s"} ${versions}. Create a new core prompt set version instead of changing an active core set in place.`,
+    );
+  }
+
   async function getPromptById(promptId: string) {
     const row = await readMaybeSingleRow(
       client.from("prompt_library").select("*").eq("id", promptId).maybeSingle(),
@@ -678,6 +754,8 @@ export function createPromptLibrary(client: PromptStorageClient) {
   }
 
   async function archivePrompt(promptId: string) {
+    await assertPromptLifecycleChangeAllowed(promptId, "archive");
+
     const row = await readSingleRow(
       client
         .from("prompt_library")
@@ -695,6 +773,8 @@ export function createPromptLibrary(client: PromptStorageClient) {
   }
 
   async function reactivatePrompt(promptId: string) {
+    await assertPromptLifecycleChangeAllowed(promptId, "reactivate");
+
     const row = await readSingleRow(
       client
         .from("prompt_library")
