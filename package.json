@@ -5,6 +5,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --test --test-isolation=none --experimental-strip-types tests/prompt-v3-domain.test.ts",
     "inspect:prompts": "node --no-warnings scripts/print-generated-prompts.mjs"
   },
   "dependencies": {

@@ -1,0 +1,9 @@
+{
+  "prompt_set_key": "exploratory",
+  "prompt_set_version": "core_v1",
+  "prompt_role": "core",
+  "prompt_bucket": "not_a_bucket",
+  "candidate_text": "   ",
+  "source_type": "optimizer",
+  "metadata": []
+}

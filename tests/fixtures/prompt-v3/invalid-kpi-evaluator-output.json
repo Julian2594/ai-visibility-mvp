@@ -1,0 +1,27 @@
+{
+  "schema_version": "analysis_item_result_v2",
+  "evaluator_version": "analysis_normalizer_v2",
+  "target_mentioned": false,
+  "target_rank_position": 1,
+  "target_sentiment": "glowing",
+  "recommendation_strength": "strong",
+  "competitor_mentions_count": 3,
+  "competitor_results": [
+    {
+      "name": "Beta Insights",
+      "mentioned": true,
+      "rank_position": 1
+    }
+  ],
+  "owned_citation_count": 2,
+  "third_party_citation_count": 2,
+  "citation_count": 3,
+  "source_urls": [
+    "notaurl"
+  ],
+  "evidence_richness_score": 1.2,
+  "actionability_score": -0.1,
+  "confidence_score": 2,
+  "visibility_score": 140,
+  "notes": "This fixture should fail validation."
+}

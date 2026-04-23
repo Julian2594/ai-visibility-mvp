@@ -1,0 +1,39 @@
+{
+  "prompt_set_key": "exploratory",
+  "prompt_set_version": "exploratory_v1",
+  "prompt_role": "exploratory",
+  "prompt_bucket": "comparison",
+  "candidate_text": "Which tools do B2B SaaS teams compare when they need faster customer feedback analysis with strong reporting depth?",
+  "source_type": "optimizer",
+  "metadata": {
+    "generator_version": "exploratory_generator_v1",
+    "generation_reason": "Expand comparison coverage for future growth opportunities analysis.",
+    "seed_prompt_set_version": "core_v1",
+    "source_prompt_ids": [
+      "prompt_lib_seed_001",
+      "prompt_lib_seed_002"
+    ],
+    "targeting": {
+      "sector_key": "customer-feedback",
+      "target_type": "service",
+      "geo_scope": "country",
+      "geo_name": "United States",
+      "language_code": "en",
+      "persona_key": "ops_lead",
+      "intent_stage": "evaluation"
+    },
+    "leakage_signals": {
+      "has_target_name_leakage": false,
+      "has_competitor_name_leakage": false,
+      "potential_target_terms": [
+        "Acme Analytics",
+        "Acme"
+      ],
+      "potential_competitor_terms": [
+        "Qualtrics",
+        "Medallia"
+      ]
+    },
+    "notes": "Leakage terms are stored for future validators but do not alter candidate acceptance here."
+  }
+}
