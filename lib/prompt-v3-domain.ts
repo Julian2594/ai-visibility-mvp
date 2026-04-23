@@ -405,6 +405,7 @@ export type PromptPerformanceRollup = PromptQualityMetrics & {
   id: string;
   prompt_library_id: string;
   prompt_set_id: string | null;
+  prompt_set_version: PromptSetVersion | null;
   window_start: string;
   window_end: string;
   platform: string | null;

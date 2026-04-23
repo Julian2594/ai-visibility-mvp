@@ -8,6 +8,9 @@ Current migrations in the repo:
 - `database/007_prompt_library_foundation.sql`
 - `database/008_prompt_candidates_and_jobs.sql`
 - `database/009_prompt_run_results_and_rollups.sql`
+- `database/010_project_metrics_v3.sql`
+- `database/011_prompt_library_active_status.sql`
+- `database/012_prompt_rollup_prompt_set_version.sql`
 
 ## Shared behavior
 
@@ -156,11 +159,12 @@ This internal table stores one fact row per executed prompt instance for prompt 
 This internal table stores aggregated prompt performance windows over time.
 
 - `prompt_library_id` identifies the immutable approved prompt being measured, while `prompt_set_id` can optionally preserve the set context the prompt was evaluated within.
+- `prompt_set_version` preserves explicit set-version context even when a legacy or compatibility row does not have a `prompt_set_id`.
 - `window_start` and `window_end` define the aggregation window for the rollup row.
 - `platform`, `evaluator_version`, and `kpi_schema_version` keep the rollup segmented by execution surface and evaluator contract when needed.
 - `times_used`, mention/recommendation/top-rate fields, average rank and visibility fields, and quality signals such as `relevance_score`, `discrimination_score`, `stability_score`, `evidence_richness_score`, `actionability_score`, and `quality_score` give the optimizer a compact memory layer without scanning every raw fact row.
 - `recommendation` is a JSON object for structured optimizer notes, promotion guidance, or retirement guidance for that prompt and window.
-- The uniqueness rule is scoped to prompt, prompt-set context, time window, platform, evaluator version, and KPI schema version so the same rollup window is not silently duplicated.
+- The uniqueness rule is scoped to prompt, prompt-set context, prompt-set version, time window, platform, evaluator version, and KPI schema version so the same rollup window is not silently duplicated.
 
 ## `prompt_sets`
 
